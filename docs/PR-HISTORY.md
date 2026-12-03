@@ -10,7 +10,7 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ## Current state
 
-*Last updated: 3 December 2026, PR #1.*
+*Last updated: 3 December 2026, PR #2.*
 
 - **Works:** text conversation engine, end to end, against the real model (Claude Opus 5.5). 48/48 golden-set checks, 24/24 unit tests.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
@@ -34,12 +34,30 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ## Entries
 
+### #2: README update and PR history
+
+- **Branch:** `docs/readme-and-pr-history`
+- **Date:** 3 December 2026
+- **Status:** open
+
+**What it adds**
+- `README.md` rewritten: setup from clone, all commands, two-path architecture, model config and latency table, repo workflow, current status.
+- This file, `docs/PR-HISTORY.md`.
+- `CLAUDE.md`: read this file at session start; every PR adds an entry; never merge.
+
+**Key decisions and why**
+- **A PR history file** so every new Claude session knows what exists and why, not only what git log shows.
+- **Written in English** (its main reader is Claude). README stays in Hebrew.
+
+**Lesson**
+- This commit was first pushed to the PR #1 branch after #1 was already merged, so it never reached `main`. Before pushing, check the PR is still open (`gh pr view <n> --json state`). After a merge, start a new branch from `origin/main`.
+
 ### #1: Conversation engine V1 (text only)
 
 - **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/1
 - **Branch:** `feat/conversation-engine-v1`
 - **Date:** 3 December 2026
-- **Status:** open
+- **Status:** merged, 3 December 2026
 
 **What it adds**
 - Phase 0 specs in `docs/phase-0/` (identity, conversation map, memory schema, safety matrix, golden set).
