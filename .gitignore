@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Secrets: API keys live only in .env (copy .env.example)
+.env
+.env.*
+!.env.example
+
+# Runtime data: memory files and alerts of personas. Never commit real people's data.
+data/
+
+# Build and test output
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Office / OneDrive temp files
+~$*
