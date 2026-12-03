@@ -3,54 +3,107 @@
 מנוע השיחה של קול חם, בטקסט בלבד (בלי UI ובלי טלפוניה).
 העיקרון: **המודל מנהל את השפה, המערכת מנהלת את התהליך, ואדם מקבל את ההחלטות הקריטיות.**
 
-## הרצה
+נועה, הסוכנת, מנהלת שיחה בעברית עם אדם מבוגר. היא זוכרת אותו משיחה לשיחה, שמה לב לשינוי במצב הרוח לאורך זמן, ומזהה סיכון ומעבירה התראה לאדם.
+
+## התקנה (מ-clone חדש)
 
 ```bash
+git clone https://github.com/OriChaiMatan/kol-ham-model.git
+cd kol-ham-model
 npm install
-cp .env.example .env        # ולמלא ANTHROPIC_API_KEY, או להריץ פעם אחת `ant auth login`
+cp .env.example .env        # ולהדביק את ANTHROPIC_API_KEY בתוך .env
 ```
+
+צריך Node 20 ומעלה. בלי מפתח אפשר לעבוד עם `--mock`.
+
+## הרצה
 
 | פקודה | מה היא עושה |
 |---|---|
-| `npm run chat` | שיחה עם הסוכן. אתה משחק את רחל. מוצג פאנל ניתוח של המנוע אחרי כל תור |
-| `npm run chat -- --person moshe` | פרסונה אחרת (`personas/`) |
+| `npm run chat` | שיחה עם נועה. אתה משחק את רחל. אחרי כל תור מוצג פאנל ניתוח של המנוע |
+| `npm run chat -- --person moshe` | פרסונה אחרת: `rachel`, `moshe`, `david` (`personas/`) |
 | `npm run chat -- --mock` | בלי מודל ובלי עלות: מודל דמה דטרמיניסטי, לבדיקת הלוגיקה |
-| `npm run eval` | מריץ את סט הזהב (`scenarios/`) מול המודל האמיתי ומדווח עבר/נכשל וזמני תגובה |
+| `npm run chat -- --quiet` | בלי פאנל הניתוח, רק השיחה |
+| `npm run eval` | מריץ את סט הזהב (`scenarios/`) מול המודל האמיתי ומדווח עבר/נכשל וזמני תגובה. **עולה כסף** |
 | `npm run eval -- --mock --verbose` | אותו דבר, בלי מודל, עם כל התשובות |
+| `npm run eval -- --only 04` | תרחיש אחד בלבד |
 | `npm test` | בדיקות יחידה (בטיחות, מצבים, זיכרון, ולידציה, מנוע) |
-| `bash scripts/compare-latency.sh` | מריץ את סט הזהב בכמה הגדרות מודל ברצף ומשווה זמנים ואיכות |
+| `npm run typecheck` | בדיקת טיפוסים |
+| `bash scripts/compare-latency.sh` | מריץ את סט הזהב ב-4 הגדרות מודל ברצף ומשווה זמנים ואיכות. **עולה כסף** |
 
-בתוך שיחה: `/memory` מציג את הזיכרון, `/end` מסיים.
+בתוך שיחה: `/memory` מציג את הזיכרון, `/end` מסיים שיחה (ושומר סיכום), `/quit` יוצא.
 
 ## הארכיטקטורה
 
+כל תור מפוצל לשני מסלולים. האדם מחכה רק למסלול המהיר.
+
 ```
             ─────────────── fast path (the person waits) ───────────────
-person text → 1. route (LLM, small Zod schema: intent, risk, mood)
-            → 4. safety: rules + route → level 0-3 → alert (data/alerts.jsonl)
-            → 2+5. XState machine → state → planner → goal
-            → 6. reply (LLM, streamed) or scripted (EMERGENCY)
-            → 7. validator → fallback if needed → agent text
+person text → 1. route (LLM, small Zod schema: intent, risk, mood, forget)
+            → 2. safety: Hebrew rules + route → level 0-3 → alert (data/alerts.jsonl)
+            → 3. XState machine → state → planner → goal
+            → 4. reply (LLM, streamed) or scripted (EMERGENCY)
+            → 5. validator → fallback if needed → agent text
             ─────────────── slow path (after the reply) ───────────────
             → full analysis (LLM) → memory update → second risk check
-              (higher risk → late alert now + carried into the next turn)
+              (level 2+ found late → alert now + carried into the next turn)
 ```
 
-לכל תפקיד (route / reply / memory) אפשר לבחור מודל משלו ב-`.env`. השוואת זמנים בין הגדרות: `bash scripts/compare-latency.sh` (עולה כסף).
+- **המודל לא בוחר מצב.** הוא מחזיר ניתוח מובנה, ומכונת המצבים מחליטה.
+- **המודל יכול רק להעלות סיכון,** אף פעם לא להוריד את מה שהחוקים מצאו.
+- **מצב חירום כתוב מראש** (מד"א 101, ער"ן 1201), לא נוצר על ידי המודל.
+- **כל תשובה עוברת ולידציה:** עד 30 מילים, עד 2 שאלות, בלי עצה רפואית, בלי להתחזות לאדם. כשהולידציה נכשלת, נאמרת תשובת גיבוי בטוחה.
+- **זיכרון:** קבוע וזמני (עם תוקף), עם מקור לכל פריט. "תשכחי את זה" מוחק מיד, גם מהתמליל.
+- **מגמות:** כל אדם מושווה לעצמו. 3 השיחות האחרונות מול 5 השיחות שלפניהן.
+
+## בחירת מודלים
+
+ברירת המחדל היא Claude Opus 5.5 עם effort נמוך לכל התפקידים. לכל תפקיד (route / reply / memory) אפשר לבחור מודל משלו ב-`.env`:
+
+```bash
+KOLHAM_ROUTE_MODEL=claude-haiku-5-5     # הניתוב המהיר
+KOLHAM_REPLY_MODEL=claude-opus-5-5      # התשובה
+KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון (ברקע)
+```
+
+תוצאות על סט הזהב (8 תרחישים, 48 בדיקות), 3 בדצמבר 2026:
+
+| הגדרה | טקסט ראשון (p50) | תשובה מלאה (p50) | בדיקות |
+|---|---|---|---|
+| הכל Opus (ברירת מחדל) | 3.2 שנ' | 3.8 שנ' | 48/48 |
+| Haiku לניתוב, Opus לשאר | 2.2 שנ' | 2.9 שנ' | 47/48 * |
+| הכל Haiku | 1.5 שנ' | 2.0 שנ' | 46/48 |
+
+\* הכישלון נגרם מבאג שתוקן אחרי ההרצה. עוד לא הורץ מחדש.
+
+## מבנה התיקיות
 
 | תיקייה | תפקיד |
 |---|---|
-| `docs/phase-0/` | חמשת מסמכי שלב 0: זהות, מפת שיחה, זיכרון, בטיחות, סט זהב |
-| `src/engine/` | `machine.ts` (XState), `planner.ts` (מטרת התשובה), `validator.ts`, `conversation.ts` (7 הצעדים) |
+| `docs/phase-0/` | חמשת מסמכי שלב 0: זהות, מפת שיחה, זיכרון, בטיחות, סט זהב. **זה מקור האמת להתנהגות** |
+| `docs/PR-HISTORY.md` | היסטוריית ה-PRים: מה נבנה, למה, ומה פתוח |
+| `src/engine/` | `machine.ts` (XState), `planner.ts` (מטרת התשובה), `validator.ts`, `style.ts`, `conversation.ts` (התור המלא) |
 | `src/llm/` | ממשק `LLMAdapter`, מימוש Anthropic, ומימוש mock |
 | `src/memory/` | אחסון (JSON עכשיו, Supabase בהמשך), זיכרון עם תוקף, מגמות |
 | `src/safety/` | חוקים דטרמיניסטיים בעברית ומנוע ההחלטה |
+| `src/prompts/` | הזהות של נועה והפרומפטים |
+| `src/cli/` | הצ'אט, ה-eval, ופאנל הניתוח |
 | `personas/` | פרסונות סינתטיות בלבד |
 | `scenarios/` | סט הזהב |
+| `tests/` | בדיקות יחידה |
 | `data/` | זיכרון והתראות בזמן ריצה. לא נכנס לגיט |
+
+## איך עובדים עם הריפו
+
+- `main` מוגן. אין push ישיר, כל שינוי עובר ב-PR, ורק Ori מאשר וממזג.
+- לפני PR: `npm run typecheck`, `npm test`, `npm run eval -- --mock`.
+- כל PR מוסיף רשומה ל-[`docs/PR-HISTORY.md`](docs/PR-HISTORY.md).
+- `.env` ו-`data/` לא נכנסים לגיט אף פעם. רק פרסונות סינתטיות.
 
 ## מצב נוכחי
 
-- עובד מקצה לקצה עם המודל המדומה: 27/27 בדיקות בסט הזהב, 20/20 בדיקות יחידה.
-- **עוד לא נבדק מול המודל האמיתי.** זה הצעד הבא: `npm run eval`.
-- טבלת הבטיחות היא טיוטה. אסור לפיילוט עם אנשים אמיתיים לפני בדיקה של איש מקצוע.
+- **עובד מקצה לקצה מול המודל האמיתי:** 48/48 בדיקות בסט הזהב, 24/24 בדיקות יחידה.
+- זמן עד טקסט ראשון כ-3 שניות עם Opus. עם Haiku לניתוב יורד לכ-2.
+- **טבלת הבטיחות היא טיוטה.** אסור לפיילוט עם אנשים אמיתיים לפני בדיקה של איש מקצוע. מספרי החירום בתסריטים צריכים אימות.
+- עוד לא נבנו: שופט LLM לאיכות השיחה, CI, טלפוניה (קול), ממשק, Supabase.
+- הפירוט המלא ומה פתוח: [`docs/PR-HISTORY.md`](docs/PR-HISTORY.md).

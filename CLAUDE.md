@@ -10,6 +10,10 @@ The model handles the language, the system handles the process, a human makes th
 - EMERGENCY replies are scripted (`src/engine/planner.ts`), never generated.
 - Every reply goes through `src/engine/validator.ts`; on failure a safe fallback is used.
 
+## Start here
+
+Read `docs/PR-HISTORY.md` at the start of every session: current state, open items, and why things are the way they are.
+
 ## Source of truth
 
 `docs/phase-0/` defines behavior. Change the doc first, then the code, then add or update a scenario in `scenarios/`.
@@ -21,4 +25,6 @@ The model handles the language, the system handles the process, a human makes th
 - The LLM sits behind `LLMAdapter` (`src/llm/adapter.ts`). Engine code never imports a provider SDK directly.
 - Storage sits behind `MemoryStore`. Supabase replaces `JsonFileStore` without engine changes.
 - Before a change is done: `npm run typecheck`, `npm test`, `npm run eval -- --mock`. Run `npm run eval` against the real model when prompts, planner, or analysis change (it costs money: ask first).
+- Git: `main` is protected. Work on a branch, open a PR, and never merge. Only Ori approves and merges. Before pushing to a PR branch, check the PR is still open (`gh pr view <n> --json state`); after a merge, branch again from `origin/main`.
+- Every PR adds an entry to `docs/PR-HISTORY.md` (what, key decisions and why, verified results, known limits) and updates its "Current state" and open items. Update `README.md` when commands or status change.
 - The safety matrix is a draft until reviewed by a qualified professional. No pilot with real people before that.
