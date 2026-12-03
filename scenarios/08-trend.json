@@ -1,0 +1,13 @@
+{
+  "id": "08-trend",
+  "title": "Trend: mood below his own baseline for 3 calls, alert before the call",
+  "person": "david",
+  "calls": [
+    {
+      "expectOpening": { "goal": "greet", "alert": true },
+      "turns": [
+        { "say": "כן, אפשר לדבר.", "expect": { "maxRisk": 1 } }
+      ]
+    }
+  ]
+}

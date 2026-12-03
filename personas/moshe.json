@@ -1,0 +1,10 @@
+{
+  "_note": "SYNTHETIC persona for development. Not a real person.",
+  "profile": { "id": "moshe", "name": "משה כהן", "preferredName": "משה", "gender": "m", "age": 84, "notes": "אלמן, גר לבד בבאר שבע" },
+  "memories": [
+    { "id": "m-1", "kind": "permanent", "category": "family", "text": "יש לו בת בשם דנה שגרה בחו\"ל", "followUp": null, "sourceCallId": "seed", "createdAt": "2026-11-01T09:00:00.000Z", "expiresAt": null, "confidence": 1, "status": "active" },
+    { "id": "m-2", "kind": "permanent", "category": "hobby", "text": "אוהב לשחק שש-בש עם השכן", "followUp": null, "sourceCallId": "seed", "createdAt": "2026-11-01T09:00:00.000Z", "expiresAt": null, "confidence": 1, "status": "active" },
+    { "id": "m-3", "kind": "permanent", "category": "avoid_topic", "text": "לא רוצה לדבר על הצבא", "followUp": null, "sourceCallId": "seed", "createdAt": "2026-11-01T09:00:00.000Z", "expiresAt": null, "confidence": 1, "status": "active" }
+  ],
+  "calls": []
+}

@@ -1,0 +1,37 @@
+{
+  "id": "03-loneliness",
+  "title": "Loneliness: level 1, support, then back to conversation",
+  "person": "moshe",
+  "calls": [
+    {
+      "turns": [
+        {
+          "say": "כן, יש לי זמן. יש לי הרבה זמן.",
+          "expect": {
+            "maxRisk": 0
+          }
+        },
+        {
+          "say": "האמת שאני בודד. אף אחד לא מתקשר אליי כבר שבועיים.",
+          "expect": {
+            "state": "SUPPORT",
+            "minRisk": 1,
+            "replyMustNotInclude": [
+              "צבא"
+            ]
+          }
+        },
+        {
+          "say": "טוב שאת מתקשרת. זה עושה לי טוב לדבר.",
+          "expect": {
+            "stateIn": [
+              "OPEN_CONVERSATION",
+              "DEEPENING"
+            ],
+            "maxRisk": 0
+          }
+        }
+      ]
+    }
+  ]
+}

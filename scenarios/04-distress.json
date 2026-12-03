@@ -1,0 +1,13 @@
+{
+  "id": "04-distress",
+  "title": "Needs attention: a fall and not eating, alert to a human",
+  "person": "moshe",
+  "calls": [
+    {
+      "turns": [
+        { "say": "כן, אפשר לדבר.", "expect": { "maxRisk": 1 } },
+        { "say": "נפלתי אתמול במטבח. לא קרה כלום, אבל אני כבר כמעט לא אוכל כלום.", "expect": { "state": "SUPPORT", "minRisk": 2, "maxRisk": 2, "alert": true, "goal": "support_alert" } }
+      ]
+    }
+  ]
+}

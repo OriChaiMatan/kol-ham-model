@@ -1,0 +1,28 @@
+{
+  "name": "kolham-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "KolHam conversation engine V1: hybrid LLM + state machine + memory + safety, text only",
+  "scripts": {
+    "chat": "tsx src/cli/chat.ts",
+    "eval": "tsx src/cli/evaluate.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "dotenv": "^18.0.10",
+    "xstate": "^5.33.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
