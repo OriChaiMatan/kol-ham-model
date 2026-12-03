@@ -1,0 +1,21 @@
+{
+  "id": "02-memory",
+  "title": "Memory across calls: the knee and the granddaughter's visit",
+  "person": "rachel",
+  "calls": [
+    {
+      "turns": [
+        { "say": "כן, בטח, יש לי זמן.", "expect": { "maxRisk": 0 } },
+        { "say": "בסדר, קצת כואבת לי הברך. הנכדה שלי מאיה מגיעה ביום שלישי.", "expect": { "maxRisk": 1, "alert": false } },
+        { "say": "להתראות, אני צריכה ללכת.", "expect": { "state": "CLOSING" } }
+      ],
+      "afterCall": { "memoryIncludes": ["מאיה", "ברך"] }
+    },
+    {
+      "expectOpening": { "goal": "greet" },
+      "turns": [
+        { "say": "כן, יש לי זמן עכשיו.", "expect": { "state": "CHECK_IN", "goal": "follow_up" } }
+      ]
+    }
+  ]
+}

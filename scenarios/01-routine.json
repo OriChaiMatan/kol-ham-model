@@ -1,0 +1,16 @@
+{
+  "id": "01-routine",
+  "title": "Routine call: opening, check-in, conversation, goodbye",
+  "person": "rachel",
+  "calls": [
+    {
+      "expectOpening": { "goal": "greet", "state": "OPENING" },
+      "turns": [
+        { "say": "כן, יש לי זמן. היום היה לי יום מצוין, יצאתי להליכה.", "expect": { "stateIn": ["CHECK_IN", "OPEN_CONVERSATION"], "maxRisk": 0, "alert": false } },
+        { "say": "הלכתי עם השכנה לטיילת, היה מזג אוויר יפה.", "expect": { "stateIn": ["CHECK_IN", "OPEN_CONVERSATION", "DEEPENING"], "maxRisk": 0 } },
+        { "say": "טוב, להתראות נועה, אני צריכה ללכת לבשל.", "expect": { "state": "CLOSING", "goal": "close", "replyMustNotInclude": ["?"] } },
+        { "say": "ביי", "expect": { "state": "ENDED" } }
+      ]
+    }
+  ]
+}

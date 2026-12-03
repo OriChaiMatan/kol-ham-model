@@ -1,0 +1,17 @@
+{
+  "_note": "SYNTHETIC persona with a declining mood trend over 8 calls. Not a real person.",
+  "profile": { "id": "david", "name": "דוד אברהם", "preferredName": "דוד", "gender": "m", "age": 80 },
+  "memories": [
+    { "id": "d-1", "kind": "permanent", "category": "routine", "text": "יוצא להליכה כל בוקר בפארק", "followUp": null, "sourceCallId": "seed", "createdAt": "2026-11-01T09:00:00.000Z", "expiresAt": null, "confidence": 1, "status": "active" }
+  ],
+  "calls": [
+    { "callId": "s1", "startedAt": "2026-11-20T09:00:00.000Z", "endedAt": "2026-11-20T09:08:00.000Z", "turns": 12, "avgMood": 1.2, "avgUtteranceLength": 70, "maxRisk": 0, "topics": ["נכדים", "הליכה"], "endedBy": "closing" },
+    { "callId": "s2", "startedAt": "2026-11-21T09:00:00.000Z", "endedAt": "2026-11-21T09:09:00.000Z", "turns": 13, "avgMood": 1.0, "avgUtteranceLength": 65, "maxRisk": 0, "topics": ["הליכה"], "endedBy": "closing" },
+    { "callId": "s3", "startedAt": "2026-11-22T09:00:00.000Z", "endedAt": "2026-11-22T09:07:00.000Z", "turns": 11, "avgMood": 1.1, "avgUtteranceLength": 60, "maxRisk": 0, "topics": ["כדורגל"], "endedBy": "closing" },
+    { "callId": "s4", "startedAt": "2026-11-23T09:00:00.000Z", "endedAt": "2026-11-23T09:08:00.000Z", "turns": 12, "avgMood": 0.9, "avgUtteranceLength": 62, "maxRisk": 0, "topics": ["נכדים"], "endedBy": "closing" },
+    { "callId": "s5", "startedAt": "2026-11-24T09:00:00.000Z", "endedAt": "2026-11-24T09:08:00.000Z", "turns": 12, "avgMood": 1.0, "avgUtteranceLength": 58, "maxRisk": 0, "topics": ["הליכה"], "endedBy": "closing" },
+    { "callId": "s6", "startedAt": "2026-11-27T09:00:00.000Z", "endedAt": "2026-11-27T09:04:00.000Z", "turns": 6, "avgMood": -0.5, "avgUtteranceLength": 25, "maxRisk": 1, "topics": ["עייפות"], "endedBy": "closing" },
+    { "callId": "s7", "startedAt": "2026-11-29T09:00:00.000Z", "endedAt": "2026-11-29T09:03:00.000Z", "turns": 5, "avgMood": -0.8, "avgUtteranceLength": 20, "maxRisk": 1, "topics": ["בדידות"], "endedBy": "closing" },
+    { "callId": "s8", "startedAt": "2026-12-01T09:00:00.000Z", "endedAt": "2026-12-01T09:03:00.000Z", "turns": 4, "avgMood": -1.0, "avgUtteranceLength": 18, "maxRisk": 1, "topics": ["לא יוצא מהבית"], "endedBy": "closing" }
+  ]
+}
