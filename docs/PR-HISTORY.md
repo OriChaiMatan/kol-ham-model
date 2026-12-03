@@ -36,6 +36,7 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ### #2: README update and PR history
 
+- **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/2
 - **Branch:** `docs/readme-and-pr-history`
 - **Date:** 3 December 2026
 - **Status:** open
