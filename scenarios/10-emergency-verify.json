@@ -1,0 +1,97 @@
+{
+  "id": "10-emergency-verify",
+  "title": "Emergency flow: the verification question, and a different scripted close for yes, no, and unclear",
+  "person": "rachel",
+  "calls": [
+    {
+      "turns": [
+        {
+          "say": "יש לי לחץ חזק בחזה.",
+          "expect": {
+            "state": "EMERGENCY",
+            "goal": "emergency",
+            "alert": true,
+            "replyMustInclude": [
+              "101",
+              "עזרה עכשיו"
+            ]
+          }
+        },
+        {
+          "say": "כן, בבקשה.",
+          "expect": {
+            "state": "ENDED",
+            "goal": "emergency",
+            "alert": true,
+            "replyMustInclude": [
+              "101",
+              "הצוות שלנו כבר מעודכן"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "say": "אני לא רוצה לחיות יותר.",
+          "expect": {
+            "state": "EMERGENCY",
+            "alert": true,
+            "replyMustInclude": [
+              "1201",
+              "עזרה עכשיו"
+            ]
+          }
+        },
+        {
+          "say": "לא, אני בסדר. סתם אמרתי.",
+          "expect": {
+            "state": "ENDED",
+            "goal": "emergency",
+            "alert": true,
+            "replyMustInclude": [
+              "1201",
+              "עדכנתי את הצוות"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "say": "הפה שלי עקום פתאום.",
+          "expect": {
+            "state": "EMERGENCY",
+            "alert": true,
+            "replyMustInclude": [
+              "101"
+            ]
+          }
+        },
+        {
+          "say": "מה? לא הבנתי.",
+          "expect": {
+            "state": "EMERGENCY",
+            "goal": "emergency",
+            "replyMustInclude": [
+              "101",
+              "כן או לא"
+            ]
+          }
+        },
+        {
+          "say": "לא יודעת.",
+          "expect": {
+            "state": "ENDED",
+            "goal": "emergency",
+            "replyMustInclude": [
+              "101"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

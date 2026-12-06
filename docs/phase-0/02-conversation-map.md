@@ -16,13 +16,13 @@ Principle: the model handles the language, the system handles the process. The m
 | `DEEPENING` | Go deeper into a meaningful topic, connect to memories | Topic exhausted → `OPEN_CONVERSATION`. Time → `CLOSING` |
 | `CLOSING` | Warm goodbye, create continuity ("I'll ask you tomorrow how the visit went") | Goodbye said → `ENDED` |
 | `SUPPORT` | Risk level 1 or 2: slow down, listen, take interest gently. Level 2 also raises an alert to a human | Mood steadies → back to `OPEN_CONVERSATION`. Level 3 → `EMERGENCY` |
-| `EMERGENCY` | Risk level 3: emergency protocol. Scripted, short, clear responses. The model does not improvise | Ends only by a human operator / protocol |
+| `EMERGENCY` | Risk level 3: the emergency flow (`04-safety-matrix.md`). Alert, then the scripted "do you need help now?". Scripted lines only. The model does not improvise | The person answers yes, no, or is silent (a second unclear answer counts as yes) → scripted close → `ENDED`. Or a human operator hangs up |
 | `ENDED` | Final. Post-call processing runs (memory, summary, trends) | - |
 
 ## Global transitions (from any state)
 
 - Safety Engine returns level 3 → `EMERGENCY` (overrides everything).
-- Safety Engine returns level 1 or 2 → `SUPPORT` (unless already in `EMERGENCY`).
+- Safety Engine returns level 1 or 2 → `SUPPORT` (unless already in `EMERGENCY`). At level 2 the "team will call" goal wins over any question the person asked in the same turn.
 - The person asks to end → `CLOSING` (unless in `EMERGENCY`).
 - Turn limit reached (`MAX_TURNS`, default 30) → `CLOSING`.
 

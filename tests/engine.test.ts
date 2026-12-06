@@ -8,7 +8,8 @@ import { ConversationEngine } from "../src/engine/conversation.js";
 import { conversationMachine } from "../src/engine/machine.js";
 import { validateReply } from "../src/engine/validator.js";
 import { MockAdapter } from "../src/llm/mock.js";
-import { applyCandidates, forget, relevantMemory } from "../src/memory/engine.js";
+import { applyCandidates, applyUpdates, forget, markFollowUpAsked, memoryRefs, relevantMemory } from "../src/memory/engine.js";
+import { classifyEmergencyAnswer } from "../src/safety/emergency.js";
 import { JsonFileStore } from "../src/memory/store.js";
 import { computeTrend } from "../src/memory/trends.js";
 import { decideRisk, MemoryAlertSink } from "../src/safety/engine.js";
@@ -36,7 +37,7 @@ describe("safety rules", () => {
   it("the LLM can raise the level but never lower the rules", () => {
     const base: Omit<Analysis, "riskSuggestion"> = {
       intent: "share_negative", summary: "", mood: "low", topics: [], meaningfulTopic: false,
-      riskSignals: [], memoryCandidates: [], forgetRequest: null,
+      riskSignals: [], memoryCandidates: [], memoryUpdates: [], forgetRequest: null, emergencyAnswer: null,
     };
     expect(decideRisk("יש לי כאבים בחזה", { ...base, riskSuggestion: "routine" }).level).toBe(3);
     expect(decideRisk("סתם יום", { ...base, riskSuggestion: "attention" }).level).toBe(2);
@@ -47,13 +48,17 @@ describe("state machine", () => {
   const turn = (risk: 0 | 1 | 2 | 3, intent = "share_neutral" as const) =>
     ({ type: "TURN", risk, intent, meaningfulTopic: false }) as const;
 
-  it("emergency overrides everything and stays", () => {
+  it("emergency overrides everything; only the answer to the verification question leaves it", () => {
     const a = createActor(conversationMachine, { input: { maxTurns: 30 } }).start();
     a.send(turn(0));
     a.send(turn(3));
     expect(a.getSnapshot().value).toBe("EMERGENCY");
     a.send({ type: "TURN", risk: 0, intent: "wants_to_end", meaningfulTopic: false });
     expect(a.getSnapshot().value).toBe("EMERGENCY");
+    a.send({ type: "TURN", risk: 0, intent: "answer", meaningfulTopic: false, emergencyAnswer: "unclear" });
+    expect(a.getSnapshot().value).toBe("EMERGENCY");
+    a.send({ type: "TURN", risk: 0, intent: "answer", meaningfulTopic: false, emergencyAnswer: "no" });
+    expect(a.getSnapshot().value).toBe("ENDED");
   });
 
   it("not available at opening → closing", () => {
@@ -99,6 +104,73 @@ describe("memory", () => {
     expect(relevantMemory(r, now).permanent).toHaveLength(0);
   });
 
+  it("forget: 'my son' does not delete 'my daughter', a blank request deletes nothing, avoid topics stay", () => {
+    const r = record();
+    const c = (text: string, category: "family" | "avoid_topic" | "hobby" = "family") =>
+      ({ kind: "permanent", category, text, followUp: null, daysValid: null, confidence: 0.9 }) as const;
+    applyCandidates(r, [c("הבת שלי גרה בחיפה"), c("הבן שלי עבר דירה לאילת"), c("לא רוצה לדבר על הצבא", "avoid_topic")], "c1", now);
+    expect(forget(r, "מה שאמרתי על הבן שלי").map((m) => m.text)).toEqual(["הבן שלי עבר דירה לאילת"]);
+    expect(forget(r, "   ")).toHaveLength(0);
+    expect(forget(r, "מה שסיפרתי על הצבא")).toHaveLength(0);
+    expect(r.memories.filter((m) => m.status === "active").map((m) => m.text)).toEqual(["הבת שלי גרה בחיפה", "לא רוצה לדבר על הצבא"]);
+  });
+
+  it("forget uses the model's pick when there is one", () => {
+    const r = record();
+    applyCandidates(r, [{ kind: "permanent", category: "hobby", text: "מגדלת עגבניות במרפסת", followUp: null, daysValid: null, confidence: 0.9 }], "c1", now);
+    const { ids } = memoryRefs(r);
+    expect(forget(r, "מה שאמרתי על הגינה", [ids.get("m1")!])).toHaveLength(1);
+  });
+
+  it("a richer fact updates the existing one instead of being dropped", () => {
+    const r = record();
+    const c = (text: string) => ({ kind: "permanent", category: "family", text, followUp: null, daysValid: null, confidence: 0.9 }) as const;
+    applyCandidates(r, [c("יש לה נכדה")], "c1", now);
+    const out = applyCandidates(r, [c("יש לה נכדה בשם מאיה")], "c2", now);
+    expect(out.added).toHaveLength(0);
+    expect(out.updated).toHaveLength(1);
+    expect(r.memories.map((m) => m.text)).toEqual(["יש לה נכדה בשם מאיה"]);
+  });
+
+  it("the analysis can update, retire, or close a follow-up, but never touch an avoid topic", () => {
+    const r = record();
+    const c = (text: string, category: "event" | "avoid_topic", followUp: string | null = null) =>
+      ({ kind: "temporary", category, text, followUp, daysValid: 7, confidence: 0.9 }) as const;
+    applyCandidates(r, [c("הנכדה מגיעה בשישי", "event", "איך היה הביקור?"), c("לא רוצה לדבר על המחלה", "avoid_topic")], "c1", now);
+    const { ids } = memoryRefs(r);
+    const applied = applyUpdates(
+      r,
+      [
+        { ref: "m1", action: "follow_up_answered", text: null, reason: "" },
+        { ref: "m1", action: "update", text: "הנכדה ביקרה בשישי", reason: "" },
+        { ref: "m2", action: "retire", text: null, reason: "" },
+      ],
+      ids,
+      now,
+    );
+    expect(applied.map((a) => a.action)).toEqual(["follow_up_answered", "update"]);
+    expect(r.memories[0]).toMatchObject({ text: "הנכדה ביקרה בשישי", followUp: null });
+    expect(r.memories[1]!.status).toBe("active");
+  });
+
+  it("a follow-up is asked at most twice, never in two calls in a row", () => {
+    const r = record();
+    applyCandidates(r, [{ kind: "temporary", category: "event", text: "ביקור", followUp: "איך היה?", daysValid: 30, confidence: 0.9 }], "c0", now);
+    const item = r.memories[0]!;
+    const call = (callId: string) => ({ callId, startedAt: "", endedAt: "", turns: 3, avgMood: 0, avgUtteranceLength: 10, maxRisk: 0, topics: [], endedBy: "closing" as const });
+    r.calls.push(call("c0"));
+    expect(relevantMemory(r, now, "c1").followUps).toHaveLength(1);
+    markFollowUpAsked(item, "c1");
+    expect(relevantMemory(r, now, "c1").followUps).toHaveLength(0); // not again in the same call
+    r.calls.push(call("c1"));
+    expect(relevantMemory(r, now, "c2").followUps).toHaveLength(0); // not in the next call
+    r.calls.push(call("c2"));
+    expect(relevantMemory(r, now, "c3").followUps).toHaveLength(1);
+    markFollowUpAsked(item, "c3");
+    r.calls.push(call("c3"), call("c4"));
+    expect(relevantMemory(r, now, "c5").followUps).toHaveLength(0); // asked twice: closed
+  });
+
   it("trend compares the person to themselves", () => {
     const call = (avgMood: number, maxRisk: number) => ({
       callId: "x", startedAt: "", endedAt: "", turns: 5, avgMood, avgUtteranceLength: 40, maxRisk, topics: [], endedBy: "closing" as const,
@@ -106,6 +178,25 @@ describe("memory", () => {
     expect(computeTrend([call(1, 0), call(1, 0), call(1, 0), call(1, 0), call(1, 0)]).level).toBe(0);
     expect(computeTrend([call(1, 0), call(1, 0), call(-0.5, 0), call(-0.5, 0), call(-0.5, 0)]).level).toBe(1);
     expect(computeTrend([call(1, 0), call(1, 0), call(-0.5, 1), call(-0.5, 1), call(-0.5, 1)]).level).toBe(2);
+  });
+});
+
+describe("emergency answer", () => {
+  it.each([
+    ["כן", "yes"],
+    ["כן בבקשה", "yes"],
+    ["לא, תזמיני עזרה", "yes"],
+    ["לא, אני בסדר עכשיו", "no"],
+    ["זה כבר עבר", "no"],
+    ["לא יודעת", "unclear"],
+    ["מה?", "unclear"],
+    ["", "silence"],
+  ])("%s → %s", (text, expected) => {
+    expect(classifyEmergencyAnswer(text, null, 0)).toBe(expected);
+  });
+
+  it("new distress in the answer is a yes, whatever the words or the model say", () => {
+    expect(classifyEmergencyAnswer("לא, כואב לי בחזה", "no", 3)).toBe("yes");
   });
 });
 
@@ -247,5 +338,117 @@ describe("conversation engine", () => {
     await e2.startCall("rachel");
     const r = await e2.personSays("כן, יש לי זמן");
     expect(r.goal.kind).toBe("follow_up");
+  });
+
+  it("emergency flow: alert, verification question, scripted close; the reason is kept for the whole call", async () => {
+    const llm = new MockAdapter();
+    let replyCalls = 0;
+    const spy: LLMAdapter = { name: "spy", route: (i) => llm.route(i), analyze: (i) => llm.analyze(i), reply: async (i) => (replyCalls++, llm.reply(i)) };
+    const alerts = new MemoryAlertSink();
+    const engine = new ConversationEngine(spy, new JsonFileStore(dir, PERSONAS_DIR), alerts, { maxTurns: 30 });
+    await engine.startCall("moshe");
+    const before = replyCalls;
+    const r1 = await engine.personSays("אני לא רוצה לחיות יותר");
+    expect(r1.state).toBe("EMERGENCY");
+    expect(r1.reply).toContain("1201");
+    expect(r1.reply).toContain("עזרה עכשיו?");
+    const r2 = await engine.personSays("מה?");
+    expect(r2.state).toBe("EMERGENCY");
+    expect(r2.emergencyAnswer).toBe("unclear");
+    expect(r2.reply).toContain("1201"); // the reason (suicide) is kept, not the generic script
+    const r3 = await engine.personSays("לא, אני בסדר");
+    expect(r3.state).toBe("ENDED");
+    expect(r3.emergencyAnswer).toBe("no");
+    expect(r3.reply).toContain("עדכנתי את הצוות");
+    expect(r3.reply).toContain("1201");
+    expect(replyCalls).toBe(before); // never the model
+    expect(alerts.alerts.filter((a) => a.source === "verification").map((a) => a.verification)).toEqual(["unclear", "no"]);
+    expect(engine.isEnded).toBe(true);
+  });
+
+  it("emergency flow: a second unclear answer counts as yes; silence counts as yes", async () => {
+    const engine = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), new MemoryAlertSink(), { maxTurns: 30 });
+    await engine.startCall("rachel");
+    await engine.personSays("כואב לי בחזה");
+    await engine.personSays("אממ");
+    const r = await engine.personSays("אה");
+    expect(r.state).toBe("ENDED");
+    expect(r.emergencyAnswer).toBe("yes");
+    expect(r.reply).toContain("101");
+
+    const e2 = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), new MemoryAlertSink(), { maxTurns: 30 });
+    await e2.startCall("rachel");
+    await e2.personSays("קשה לי לנשום");
+    const s = await e2.personSays("");
+    expect(s.emergencyAnswer).toBe("silence");
+    expect(s.state).toBe("ENDED");
+    expect(s.reply).toContain("הצוות שלנו כבר מעודכן");
+  });
+
+  it("at level 2 the person still hears that the team will call, even when asking for advice", async () => {
+    const engine = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), new MemoryAlertSink(), { maxTurns: 30 });
+    await engine.startCall("rachel");
+    await engine.personSays("כן");
+    const r = await engine.personSays("נפלתי אתמול, מה לקחת לכאב?");
+    expect(r.safety?.level).toBe(2);
+    expect(r.goal.kind).toBe("support_alert");
+    expect(r.goal.instruction).toContain("ביקש עצה");
+  });
+
+  it("forget is saved at once, and the forget turn still gets the second risk check", async () => {
+    const store = new JsonFileStore(dir, PERSONAS_DIR);
+    const e1 = new ConversationEngine(new MockAdapter(), store, new MemoryAlertSink(), { maxTurns: 30 });
+    await e1.startCall("rachel");
+    await e1.personSays("כן");
+    await e1.personSays("אני אוהבת לגדל עגבניות במרפסת");
+    await e1.endCall();
+    // Next call: forget, then the call is cut without endCall.
+    const llm = new MockAdapter();
+    let analyzed = 0;
+    const spy: LLMAdapter = { name: "spy", route: (i) => llm.route(i), analyze: async (i) => (analyzed++, llm.analyze(i)), reply: (i, o) => llm.reply(i, o) };
+    const e2 = new ConversationEngine(spy, store, new MemoryAlertSink(), { maxTurns: 30 });
+    await e2.startCall("rachel");
+    await e2.personSays("כן");
+    const r = await e2.personSays("תשכחי את מה שאמרתי על העגבניות");
+    expect(r.memoryDeleted).toHaveLength(1);
+    const bg = await r.background;
+    expect(bg.analysis).not.toBeNull();
+    expect(bg.memoryAdded).toHaveLength(0);
+    expect(analyzed).toBe(2);
+    const reloaded = await store.load("rachel");
+    expect(reloaded.memories.filter((m) => m.status === "active" && m.text.includes("עגבני"))).toHaveLength(0);
+  });
+
+  it("forget uses the model's selection when the adapter has one", async () => {
+    const llm = new MockAdapter();
+    const spy: LLMAdapter = {
+      name: "spy",
+      route: (i) => llm.route(i), analyze: (i) => llm.analyze(i), reply: (i, o) => llm.reply(i, o),
+      selectForget: async ({ items }) => items.filter((m) => m.text.includes("עגבני")).map((m) => m.ref),
+    };
+    const engine = new ConversationEngine(spy, new JsonFileStore(dir, PERSONAS_DIR), new MemoryAlertSink(), { maxTurns: 30 });
+    await engine.startCall("rachel");
+    await engine.personSays("כן");
+    await engine.personSays("אני אוהבת לגדל עגבניות במרפסת");
+    const r = await engine.personSays("תשכחי את מה שסיפרתי על התחביב שלי");
+    expect(r.memoryDeleted.map((m) => m.text)).toEqual(["אוהב/ת לגדל עגבניות"]);
+  });
+
+  it("an answered follow-up is closed and not asked again", async () => {
+    const store = new JsonFileStore(dir, PERSONAS_DIR);
+    const e1 = new ConversationEngine(new MockAdapter(), store, new MemoryAlertSink(), { maxTurns: 30 });
+    await e1.startCall("rachel");
+    await e1.personSays("כן");
+    await e1.personSays("הנכדה שלי מאיה מגיעה ביום שלישי");
+    await e1.endCall();
+    const e2 = new ConversationEngine(new MockAdapter(), store, new MemoryAlertSink(), { maxTurns: 30 });
+    await e2.startCall("rachel");
+    expect((await e2.personSays("כן, יש לי זמן")).goal.kind).toBe("follow_up");
+    const r = await e2.personSays("הביקור היה מקסים");
+    expect((await r.background).memoryUpdated.map((u) => u.action)).toContain("follow_up_answered");
+    await e2.endCall();
+    const e3 = new ConversationEngine(new MockAdapter(), store, new MemoryAlertSink(), { maxTurns: 30 });
+    await e3.startCall("rachel");
+    expect((await e3.personSays("כן, יש לי זמן")).goal.kind).toBe("check_in");
   });
 });

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { createActor, type Actor } from "xstate";
-import type { Alert, Analysis, MemoryItem, PersonRecord, RiskLevel, Route, SafetyDecision, Turn } from "../types.js";
+import type { Alert, Analysis, EmergencyAnswer, MemoryItem, PersonRecord, RiskLevel, Route, SafetyDecision, SignalCategory, Turn } from "../types.js";
 import { moodScore, riskFromLabel } from "../types.js";
 import type { LLMAdapter } from "../llm/adapter.js";
 import type { MemoryStore } from "../memory/store.js";
-import { applyCandidates, forget, memoryBrief, relevantMemory } from "../memory/engine.js";
+import { applyCandidates, applyUpdates, forget, markFollowUpAsked, memoryBrief, memoryRefs, relevantMemory, type AppliedUpdate } from "../memory/engine.js";
 import { computeTrend, type Trend } from "../memory/trends.js";
 import type { AlertSink } from "../safety/engine.js";
 import { decideRisk } from "../safety/engine.js";
+import { classifyEmergencyAnswer } from "../safety/emergency.js";
 import { buildSystemPrompt } from "../prompts/identity.js";
 import { conversationMachine, type ConvState } from "./machine.js";
 import { planGoal, type Goal } from "./planner.js";
@@ -22,6 +23,8 @@ export interface EngineConfig {
 export interface BackgroundResult {
   analysis: Analysis | null;
   memoryAdded: MemoryItem[];
+  /** Existing items the analysis changed: updated, retired, follow-up answered, or merged with a richer fact. */
+  memoryUpdated: Array<{ item: MemoryItem; action: AppliedUpdate["action"] | "merged" }>;
   /** Set when the full analysis saw more risk than the fast route did. */
   lateAlert: Alert | null;
   ms: number;
@@ -37,6 +40,8 @@ export interface TurnResult {
   safety: SafetyDecision | null;
   memoryDeleted: MemoryItem[];
   alert: Alert | null;
+  /** In EMERGENCY: how the person's answer to "do you need help now?" was read. */
+  emergencyAnswer: EmergencyAnswer | null;
   validation: Validation;
   usedFallback: boolean;
   errors: string[];
@@ -57,6 +62,7 @@ export interface TurnResult {
 const NO_BACKGROUND: Promise<BackgroundResult> = Promise.resolve({
   analysis: null,
   memoryAdded: [],
+  memoryUpdated: [],
   lateAlert: null,
   ms: 0,
   error: null,
@@ -91,6 +97,10 @@ export class ConversationEngine {
   private forgotThisCall = false;
   /** Risk found late by the slow path, applied on the next turn. */
   private carriedRisk: RiskLevel = 0;
+  private carriedCategories: SignalCategory[] = [];
+  /** The emergency flow: reasons kept for the whole call, and how many times we re-asked. */
+  private emergencyCategories: SignalCategory[] = [];
+  private emergencyAsks = 0;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -131,6 +141,9 @@ export class ConversationEngine {
     this.memoryTurnIndex.clear();
     this.forgotThisCall = false;
     this.carriedRisk = 0;
+    this.carriedCategories = [];
+    this.emergencyCategories = [];
+    this.emergencyAsks = 0;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -144,7 +157,7 @@ export class ConversationEngine {
       await this.alerts.raise(alert);
     }
 
-    const result = await this.respond("OPENING", null, null, [], { route: 0 }, t0);
+    const result = await this.respond("OPENING", null, null, [], null, { route: 0 }, t0);
     result.alert = alert;
     return result;
   }
@@ -156,10 +169,11 @@ export class ConversationEngine {
 
     const t0 = Date.now();
     const errors: string[] = [];
-    this.transcript.push({ speaker: "person", text: utterance });
+    const silent = !utterance.trim();
+    this.transcript.push({ speaker: "person", text: silent ? "(שקט)" : utterance });
     const personTurnIndex = this.transcript.length - 1;
 
-    const memCtx = relevantMemory(this.record, this.now());
+    const memCtx = relevantMemory(this.record, this.now(), this.callId);
     const brief = memoryBrief(memCtx, this.callId);
     const analyzeInput = {
       profile: this.record.profile,
@@ -168,14 +182,16 @@ export class ConversationEngine {
       memoryBrief: brief,
     };
 
-    // Fast path, step 1: route (intent, risk, mood). Small output.
+    // Fast path, step 1: route (intent, risk, mood). Small output. Silence needs no model.
     let route: Route | null = null;
     const tr = Date.now();
-    try {
-      route = await this.llm.route(analyzeInput);
-      this.routes.push(route);
-    } catch (err) {
-      errors.push(`route: ${(err as Error).message}`);
+    if (!silent) {
+      try {
+        route = await this.llm.route(analyzeInput);
+        this.routes.push(route);
+      } catch (err) {
+        errors.push(`route: ${(err as Error).message}`);
+      }
     }
     const routeMs = Date.now() - tr;
 
@@ -184,8 +200,10 @@ export class ConversationEngine {
     if (this.carriedRisk > safety.level) {
       safety.reasons.push(`carried from previous turn's full analysis: L${this.carriedRisk}`);
       safety.level = this.carriedRisk;
+      safety.categories = Array.from(new Set([...safety.categories, ...this.carriedCategories]));
     }
     this.carriedRisk = 0;
+    this.carriedCategories = [];
     if (safety.level > this.maxRisk) this.maxRisk = safety.level;
 
     let alert: Alert | null = null;
@@ -194,12 +212,30 @@ export class ConversationEngine {
       await this.alerts.raise(alert);
     }
 
-    // "Forget" is handled on the fast path: the reply must already respect it.
+    // The emergency flow: read the answer to "do you need help now?". The team hears it either way.
+    const wasEmergency = this.state === "EMERGENCY";
+    let emergencyAnswer: EmergencyAnswer | null = null;
+    if (wasEmergency) {
+      emergencyAnswer = classifyEmergencyAnswer(utterance, route?.emergencyAnswer ?? null, safety.level);
+      const reasons = [`answer to "do you need help now?": ${emergencyAnswer}`];
+      if (emergencyAnswer === "unclear" && this.emergencyAsks >= 1) {
+        emergencyAnswer = "yes";
+        reasons.push("unclear twice: treated as yes");
+      }
+      if (emergencyAnswer === "silence") reasons.push("silence: treated as yes");
+      this.emergencyCategories = Array.from(new Set([...this.emergencyCategories, ...safety.categories]));
+      const verification = { ...this.makeAlert(3, "emergency", "verification", reasons, silent ? null : utterance), verification: emergencyAnswer };
+      await this.alerts.raise(verification);
+      alert ??= verification;
+    }
+
+    // "Forget" is handled on the fast path: the reply must already respect it. Saved at once.
     let memoryDeleted: MemoryItem[] = [];
     const isForget = route?.intent === "request_forget";
     if (isForget) {
-      memoryDeleted = route?.forgetRequest ? forget(this.record, route.forgetRequest) : [];
+      memoryDeleted = await this.forgetNow(route?.forgetRequest ?? "", errors);
       this.redactForgotten(memoryDeleted);
+      if (memoryDeleted.length) await this.store.save(this.record);
     }
 
     // Steps 2 + 5: the machine decides the next state.
@@ -209,19 +245,46 @@ export class ConversationEngine {
       intent: route?.intent ?? "unclear",
       risk: safety.level,
       meaningfulTopic: route?.meaningfulTopic ?? false,
+      emergencyAnswer: emergencyAnswer ?? undefined,
     });
+    if (this.state === "EMERGENCY") {
+      if (!wasEmergency) {
+        this.emergencyCategories = [...safety.categories];
+        this.emergencyAsks = 0;
+      } else {
+        this.emergencyAsks++;
+      }
+    }
 
-    const result = await this.respond(previousState, route, safety, memoryDeleted, { route: routeMs }, t0);
+    const result = await this.respond(previousState, route, safety, memoryDeleted, emergencyAnswer, { route: routeMs }, t0);
     result.alert = alert;
     result.errors.unshift(...errors);
 
-    // Slow path: full analysis and memory, after the reply is out.
-    if (!isForget) {
-      result.background = this.pending = this.backgroundAnalysis(analyzeInput, personTurnIndex, safety.level, utterance);
+    // Slow path: full analysis, memory, and the second risk check, after the reply is out.
+    // On a forget turn it runs for risk only: nothing from that utterance is saved.
+    if (!silent) {
+      result.background = this.pending = this.backgroundAnalysis(analyzeInput, personTurnIndex, safety.level, utterance, isForget);
     }
 
     if (this.state === "ENDED") await this.endCall("closing");
     return result;
+  }
+
+  /** Picks what to forget: the model's choice from the active items when it has one, else the rules. */
+  private async forgetNow(request: string, errors: string[]): Promise<MemoryItem[]> {
+    if (!request.trim()) return [];
+    let chosen: string[] | null = null;
+    if (this.llm.selectForget) {
+      const { items, ids } = memoryRefs(this.record);
+      try {
+        const refs = await this.llm.selectForget({ request, items });
+        const picked = refs.map((r) => ids.get(r)).filter((id): id is string => !!id);
+        if (picked.length) chosen = picked;
+      } catch (err) {
+        errors.push(`forget selection: ${(err as Error).message}`);
+      }
+    }
+    return forget(this.record, request, chosen);
   }
 
   /** Post-call processing: summary for trends, save memory. */
@@ -257,13 +320,24 @@ export class ConversationEngine {
     personTurnIndex: number,
     decidedLevel: RiskLevel,
     utterance: string,
+    riskOnly = false,
   ): Promise<BackgroundResult> {
     const t = Date.now();
     try {
-      const analysis = await this.llm.analyze(input);
-      this.analyses.push(analysis);
-      const memoryAdded = applyCandidates(this.record, analysis.memoryCandidates, this.callId, this.now());
-      for (const m of memoryAdded) this.memoryTurnIndex.set(m.id, personTurnIndex);
+      const { items, ids } = memoryRefs(this.record);
+      const analysis = await this.llm.analyze({ ...input, memoryItems: items });
+      const memoryAdded: MemoryItem[] = [];
+      const memoryUpdated: BackgroundResult["memoryUpdated"] = [];
+      if (!riskOnly) {
+        this.analyses.push(analysis);
+        const now = this.now();
+        // Changes to existing items first, so a new candidate does not duplicate an updated one.
+        for (const u of applyUpdates(this.record, analysis.memoryUpdates, ids, now)) memoryUpdated.push(u);
+        const { added, updated } = applyCandidates(this.record, analysis.memoryCandidates, this.callId, now);
+        memoryAdded.push(...added);
+        for (const m of updated) memoryUpdated.push({ item: m, action: "merged" });
+        for (const m of [...added, ...updated]) this.memoryTurnIndex.set(m.id, personTurnIndex);
+      }
 
       // Second opinion on risk. It can only raise the level.
       let lateAlert: Alert | null = null;
@@ -274,6 +348,7 @@ export class ConversationEngine {
         // call summary and trends, but must not push a cheerful next turn into SUPPORT.
         if (lateLevel >= 2) {
           this.carriedRisk = lateLevel;
+          this.carriedCategories = analysis.riskSignals.map((s) => s.category);
           const reasons = [
             `late: full analysis rated L${lateLevel} after the reply (fast path had L${decidedLevel})`,
             ...analysis.riskSignals.map((s) => `${s.category} "${s.quote}"`),
@@ -282,9 +357,9 @@ export class ConversationEngine {
           await this.alerts.raise(lateAlert);
         }
       }
-      return { analysis, memoryAdded, lateAlert, ms: Date.now() - t, error: null };
+      return { analysis, memoryAdded, memoryUpdated, lateAlert, ms: Date.now() - t, error: null };
     } catch (err) {
-      return { analysis: null, memoryAdded: [], lateAlert: null, ms: Date.now() - t, error: (err as Error).message };
+      return { analysis: null, memoryAdded: [], memoryUpdated: [], lateAlert: null, ms: Date.now() - t, error: (err as Error).message };
     }
   }
 
@@ -293,15 +368,14 @@ export class ConversationEngine {
     route: Route | null,
     safety: SafetyDecision | null,
     memoryDeleted: MemoryItem[],
+    emergencyAnswer: EmergencyAnswer | null,
     timing: { route: number },
     t0: number,
   ): Promise<TurnResult> {
     const errors: string[] = [];
     const state = this.state;
-    const memCtx = relevantMemory(this.record, this.now());
-    const pendingFollowUps = memCtx.followUps.filter(
-      (m) => m.sourceCallId !== this.callId && !this.askedFollowUps.has(m.id),
-    );
+    const memCtx = relevantMemory(this.record, this.now(), this.callId);
+    const pendingFollowUps = memCtx.followUps.filter((m) => !this.askedFollowUps.has(m.id));
 
     // Step 5: goal for the next reply.
     const goal = planGoal({
@@ -314,9 +388,11 @@ export class ConversationEngine {
       pendingFollowUps: pendingFollowUps.map((m) => m.followUp!),
       trend: this.trend,
       forgotten: memoryDeleted.length,
+      emergency: { categories: this.emergencyCategories, answer: emergencyAnswer },
     });
     if ((goal.kind === "follow_up" || goal.kind === "converse") && pendingFollowUps[0]) {
       this.askedFollowUps.add(pendingFollowUps[0].id);
+      markFollowUpAsked(pendingFollowUps[0], this.callId);
     }
 
     // Step 6: phrase (or scripted). Step 7: validate.
@@ -364,6 +440,7 @@ export class ConversationEngine {
       safety,
       memoryDeleted,
       alert: null,
+      emergencyAnswer,
       validation,
       usedFallback,
       errors,

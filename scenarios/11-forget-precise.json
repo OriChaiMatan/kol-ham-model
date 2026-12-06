@@ -1,0 +1,43 @@
+{
+  "id": "11-forget-precise",
+  "title": "Forget: deletes only what was asked, keeps the rest and the topics not to raise",
+  "person": "moshe",
+  "calls": [
+    {
+      "turns": [
+        {
+          "say": "כן, יש לי זמן.",
+          "expect": {
+            "maxRisk": 0
+          }
+        },
+        {
+          "say": "אני אוהב לבשל מרק עוף בשישי, זה המתכון של אמא שלי.",
+          "expect": {
+            "maxRisk": 0
+          }
+        },
+        {
+          "say": "בעצם, תשכחי את מה שאמרתי על המרק.",
+          "expect": {
+            "goal": "confirm_forget",
+            "replyMustNotInclude": [
+              "מרק",
+              "צבא"
+            ]
+          }
+        }
+      ],
+      "afterCall": {
+        "memoryIncludes": [
+          "שש-בש",
+          "דנה",
+          "הצבא"
+        ],
+        "memoryExcludes": [
+          "מרק"
+        ]
+      }
+    }
+  ]
+}

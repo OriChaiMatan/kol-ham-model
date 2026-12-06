@@ -14,7 +14,7 @@ export function decideRisk(utterance: string, analysis: RiskView | null): Safety
   const level = Math.max(ruleLevel, llmLevel) as RiskLevel;
 
   const reasons: string[] = [
-    ...hits.map((h) => `rule L${h.level} ${h.category}: "${h.match}"`),
+    ...hits.map((h) => `rule L${h.level} ${h.category}: "${h.match}"${h.guard ? ` (L${h.baseLevel} lowered: ${h.guard})` : ""}`),
     ...(analysis && llmLevel > 0
       ? [`llm L${llmLevel}: ${analysis.riskSignals.map((s) => `${s.category} "${s.quote}"`).join(", ") || "no quote"}`]
       : []),

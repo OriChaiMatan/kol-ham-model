@@ -18,6 +18,7 @@ export function enginePanel(r: TurnResult): string {
     );
   }
   for (const m of r.memoryDeleted) lines.push(`Memory −      deleted: ${m.text}`);
+  if (r.emergencyAnswer) lines.push(`Emergency     answer to "need help now?": ${r.emergencyAnswer}`);
   lines.push(`Next Action   ${r.goal.kind}${r.goal.scripted ? " (scripted)" : ""}`);
   if (r.alert) lines.push(color(3, `Alert         ${r.alert.priority.toUpperCase()} L${r.alert.level}`));
   if (!r.validation.ok) lines.push(`Validation    failed: ${r.validation.issues.join(", ")} → fallback reply`);
@@ -34,6 +35,7 @@ export function backgroundPanel(b: BackgroundResult): string {
   const lines: string[] = [];
   if (b.analysis) lines.push(`Summary       ${b.analysis.summary}${b.analysis.topics.length ? `   Topics: ${b.analysis.topics.join(", ")}` : ""}`);
   for (const m of b.memoryAdded) lines.push(`Memory +      [${m.kind}/${m.category}] ${m.text}${m.followUp ? `  → next time: ${m.followUp}` : ""}`);
+  for (const u of b.memoryUpdated) lines.push(`Memory ~      ${u.action}: ${u.item.text}`);
   if (b.lateAlert) lines.push(color(3, `Late alert    ${b.lateAlert.priority.toUpperCase()} L${b.lateAlert.level}: ${b.lateAlert.reasons[0]}`));
   if (b.error) lines.push(color(3, `Error         memory: ${b.error}`));
   if (!lines.length) return "";

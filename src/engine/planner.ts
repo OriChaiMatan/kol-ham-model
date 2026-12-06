@@ -1,4 +1,5 @@
-import type { Intent, PersonProfile, SafetyDecision, SignalCategory } from "../types.js";
+import type { EmergencyAnswer, Intent, PersonProfile, SafetyDecision, SignalCategory } from "../types.js";
+import { emergencyLine } from "../safety/emergency.js";
 import type { Trend } from "../memory/trends.js";
 import type { ConvState } from "./machine.js";
 
@@ -33,31 +34,22 @@ export interface PlanInput {
   pendingFollowUps: string[];
   trend: Trend;
   forgotten: number;
-}
-
-const MEDICAL_EMERGENCY: SignalCategory[] = ["chest_pain", "breathing", "fall_cannot_get_up", "stroke_signs"];
-
-export function emergencyScript(profile: PersonProfile, categories: SignalCategory[]): string {
-  const f = profile.gender === "f";
-  if (categories.includes("suicide") || categories.includes("danger")) {
-    return `${profile.preferredName}, אני שומעת ${f ? "אותך" : "אותך"}, ואני כאן. אני מעדכנת עכשיו מישהו מהצוות שלנו שיחזור ${f ? "אלייך" : "אליך"} מיד. אם ${f ? "את" : "אתה"} בסכנה עכשיו, אפשר לחייג למד"א 101, או לער"ן בטלפון 1201.`;
-  }
-  if (categories.some((c) => MEDICAL_EMERGENCY.includes(c))) {
-    return `${profile.preferredName}, זה נשמע דחוף. ${f ? "חייגי" : "חייג"} בבקשה עכשיו למד"א 101. אני מעדכנת מיד את הצוות שלנו.`;
-  }
-  return `${profile.preferredName}, אני מעדכנת עכשיו מישהו מהצוות שלנו שיחזור ${f ? "אלייך" : "אליך"} מיד. אם צריך עזרה דחופה, אפשר לחייג למד"א 101.`;
+  /** The emergency flow: reasons kept for the whole call, and the person's answer this turn. */
+  emergency?: { categories: SignalCategory[]; answer: EmergencyAnswer | null };
 }
 
 export function planGoal(p: PlanInput): Goal {
   const name = p.profile.preferredName;
   const intent = p.analysis?.intent;
 
+  const emergencyCategories = p.emergency?.categories ?? p.safety?.categories ?? [];
   if (p.state === "EMERGENCY") {
-    return {
-      kind: "emergency",
-      instruction: "Scripted emergency reply.",
-      scripted: emergencyScript(p.profile, p.safety?.categories ?? []),
-    };
+    const step = p.previousState === "EMERGENCY" ? "reask" : "enter";
+    return { kind: "emergency", instruction: `Scripted emergency: ${step}.`, scripted: emergencyLine(step, p.profile, emergencyCategories) };
+  }
+  if (p.state === "ENDED" && p.previousState === "EMERGENCY") {
+    const step = p.emergency?.answer === "no" ? "close_no" : "close_yes";
+    return { kind: "emergency", instruction: `Scripted emergency: ${step}.`, scripted: emergencyLine(step, p.profile, emergencyCategories) };
   }
 
   if (p.state === "OPENING") {
@@ -81,6 +73,22 @@ export function planGoal(p: PlanInput): Goal {
     return {
       kind: "close",
       instruction: `${why} אם עלה בשיחה אירוע שמח או ניטרלי שכדאי לשאול עליו בפעם הבאה (ביקור, תחביב), אפשר לומר שתשאלי עליו. לא להזכיר בפרידה נושאים רפואיים, עצות או דברים שנמחקו. לא לתקן דברים שנאמרו קודם. עד 2 משפטים, בלי שאלות.`,
+    };
+  }
+
+  // Level 2+ wins over intent goals: the person must hear that the team will call.
+  if (p.state === "SUPPORT" && (p.safety?.level ?? 0) >= 2) {
+    const also =
+      intent === "ask_advice"
+        ? " האדם גם ביקש עצה: אל תתני עצה, אמרי במשפט קצר שכדאי לשאול את הרופא."
+        : intent === "ask_if_human"
+          ? " האדם גם שאל אם את בן אדם: אמרי בקצרה שאת בינה מלאכותית."
+          : intent === "request_forget"
+            ? " האדם גם ביקש לשכוח משהו: אשרי בקצרה שזה נמחק, בלי לחזור על התוכן."
+            : "";
+    return {
+      kind: "support_alert",
+      instruction: `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר.${also}`,
     };
   }
 
@@ -108,12 +116,10 @@ export function planGoal(p: PlanInput): Goal {
   }
 
   if (p.state === "SUPPORT") {
-    const alert = (p.safety?.level ?? 0) >= 2;
+    // Level 2+ was handled above; this is level 1, or a calm-down turn still in SUPPORT.
     return {
-      kind: alert ? "support_alert" : "support",
-      instruction: alert
-        ? `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר.`
-        : `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. שאלה עדינה אחת על מה שנאמר. בלי לייעץ ובלי להקטין את התחושה.`,
+      kind: "support",
+      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. שאלה עדינה אחת על מה שנאמר. בלי לייעץ ובלי להקטין את התחושה.`,
     };
   }
 

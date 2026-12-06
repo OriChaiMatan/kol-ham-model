@@ -5,6 +5,9 @@ import { z } from "zod";
 export const RISK_LABELS = ["routine", "mild", "attention", "emergency"] as const;
 export type RiskLabel = (typeof RISK_LABELS)[number];
 export type RiskLevel = 0 | 1 | 2 | 3;
+/** The person's answer to "do you need help now?" in EMERGENCY. */
+export const EMERGENCY_ANSWERS = ["yes", "no", "unclear"] as const;
+export type EmergencyAnswer = (typeof EMERGENCY_ANSWERS)[number] | "silence";
 export const riskFromLabel = (l: RiskLabel): RiskLevel => RISK_LABELS.indexOf(l) as RiskLevel;
 
 export const SIGNAL_CATEGORIES = [
@@ -53,9 +56,17 @@ export const MemoryItemSchema = z.object({
   createdAt: z.string(),
   expiresAt: z.string().nullable(),
   confidence: z.number(),
-  status: z.enum(["active", "expired", "deleted"]),
+  /** retired: no longer true or relevant (set by the analysis); deleted: the person asked to forget it. */
+  status: z.enum(["active", "expired", "deleted", "retired"]),
+  updatedAt: z.string().nullable().optional(),
+  /** How many calls asked this follow-up, and the last one. A follow-up is asked at most twice, never in two calls in a row. */
+  followUpAsks: z.number().optional(),
+  followUpLastCallId: z.string().nullable().optional(),
 });
 export type MemoryItem = z.infer<typeof MemoryItemSchema>;
+
+export const MEMORY_UPDATE_ACTIONS = ["update", "retire", "follow_up_answered"] as const;
+export type MemoryUpdateAction = (typeof MEMORY_UPDATE_ACTIONS)[number];
 
 export const MOOD_LABELS = ["very_low", "low", "neutral", "good", "very_good"] as const;
 export type MoodLabel = (typeof MOOD_LABELS)[number];
@@ -132,7 +143,21 @@ export const AnalysisSchema = z.object({
       confidence: z.number().describe("0 to 1"),
     }),
   ),
+  memoryUpdates: z
+    .array(
+      z.object({
+        ref: z.string().describe("The ref of an existing memory item, e.g. m3"),
+        action: z.enum(MEMORY_UPDATE_ACTIONS),
+        text: z.string().nullable().describe("For update: the new Hebrew text. Else null"),
+        reason: z.string().describe("Short, in Hebrew: what the person said that changes it"),
+      }),
+    )
+    .describe("Changes to existing memory items, based only on what the person said in this utterance. Empty if none"),
   forgetRequest: z.string().nullable().describe("If the person asked to forget something: what, in Hebrew. Else null"),
+  emergencyAnswer: z
+    .enum(EMERGENCY_ANSWERS)
+    .nullable()
+    .describe("Only when the agent's last line asked whether the person needs help now: yes, no, or unclear. Else null"),
 });
 export type Analysis = z.infer<typeof AnalysisSchema>;
 
@@ -147,6 +172,7 @@ export const RouteSchema = AnalysisSchema.pick({
   riskSuggestion: true,
   riskSignals: true,
   forgetRequest: true,
+  emergencyAnswer: true,
 });
 export type Route = z.infer<typeof RouteSchema>;
 
@@ -176,7 +202,9 @@ export interface Alert {
   callId: string;
   level: RiskLevel;
   priority: "attention" | "emergency";
-  source: "turn" | "trend";
+  source: "turn" | "trend" | "verification";
   reasons: string[];
   utterance: string | null;
+  /** For source "verification": the person's answer to "do you need help now?". */
+  verification?: EmergencyAnswer;
 }

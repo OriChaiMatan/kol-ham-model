@@ -1,5 +1,5 @@
 import { assign, setup } from "xstate";
-import type { Intent, RiskLevel } from "../types.js";
+import type { EmergencyAnswer, Intent, RiskLevel } from "../types.js";
 
 /**
  * Conversation state machine (docs/phase-0/02-conversation-map.md).
@@ -21,6 +21,8 @@ export interface TurnEvent {
   intent: Intent;
   risk: RiskLevel;
   meaningfulTopic: boolean;
+  /** In EMERGENCY: the person's answer to "do you need help now?" (classified by the engine). */
+  emergencyAnswer?: EmergencyAnswer;
 }
 
 export interface MachineContext {
@@ -46,6 +48,9 @@ export const conversationMachine = setup({
     meaningful: ({ event }) => event.type === "TURN" && event.meaningfulTopic,
     checkInDone: ({ event, context }) => event.type === "TURN" && (event.meaningfulTopic || context.turnsInState >= 1),
     deepeningDone: ({ event, context }) => event.type === "TURN" && !event.meaningfulTopic && context.turnsInState >= 2,
+    // yes / no / silence close the emergency flow; unclear asks again (the engine turns a second unclear into yes).
+    emergencyResolved: ({ event }) =>
+      event.type === "TURN" && (event.emergencyAnswer === "yes" || event.emergencyAnswer === "no" || event.emergencyAnswer === "silence"),
   },
   actions: {
     count: assign({
@@ -135,9 +140,14 @@ export const conversationMachine = setup({
       },
     },
     EMERGENCY: {
-      // Scripted only. Leaves only when a human operator / the protocol hangs up.
+      // Scripted only: alert + "do you need help now?", then a scripted close once the person answers.
       entry: "resetStateTurns",
-      on: { TURN: { actions: "count" } },
+      on: {
+        TURN: [
+          { guard: "emergencyResolved", target: "ENDED", actions: "count" },
+          { actions: "count" },
+        ],
+      },
     },
     ENDED: { type: "final" },
   },

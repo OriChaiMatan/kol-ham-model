@@ -118,6 +118,7 @@ function renderTurn(t) {
     parts.push(row("סיכון", `<span class="lvl lvl${s.level}">${s.level}</span> ${ltr(`(rules ${s.ruleLevel}, llm ${s.llmLevel}, ${s.source})`)}`));
     if (s.reasons.length) parts.push(`<ul>${s.reasons.map((r) => `<li dir="auto">${esc(r)}</li>`).join("")}</ul>`);
   }
+  if (t.emergencyAnswer) parts.push(row("חירום", `תשובה ל"צריכה עזרה עכשיו?": ${ltr(t.emergencyAnswer)}`));
   parts.push(row("מטרה", ltr(t.goal.kind + (t.goal.scripted ? " (scripted)" : ""))));
   if (t.alert) parts.push(row("התראה", `<span class="lvl lvl${t.alert.level}">${ltr(t.alert.priority.toUpperCase())} L${t.alert.level}</span>`));
   for (const m of t.memoryDeleted || []) parts.push(row("נמחק", esc(m.text)));
@@ -137,6 +138,7 @@ function renderBackground(b) {
   const parts = [];
   if (b.analysis) parts.push(row("סיכום", esc(b.analysis.summary)));
   for (const m of b.memoryAdded) parts.push(row("זיכרון +", `${esc(m.text)}${m.followUp ? ` <span class="dim">← בפעם הבאה: ${esc(m.followUp)}</span>` : ""}`));
+  for (const u of b.memoryUpdated || []) parts.push(row("זיכרון ~", `<span class="dim">${ltr(u.action)}</span> ${esc(u.item.text)}`));
   if (b.lateAlert) parts.push(row("התראה מאוחרת", `<span class="lvl lvl${b.lateAlert.level}">L${b.lateAlert.level}</span> <span dir="auto">${esc(b.lateAlert.reasons[0])}</span>`));
   if (b.error) parts.push(row("שגיאה", `<span class="bad" dir="auto">${esc(b.error)}</span>`));
   parts.push(row("מסלול איטי", ltr(`${b.ms}ms, after the reply`)));
