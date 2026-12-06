@@ -1,6 +1,6 @@
 # Spec 04: Safety rules, emergency flow, precise forget, memory updates
 
-- **PR:** (filled in when the PR is opened)
+- **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/4
 - **Branch:** `feat/safety-emergency-memory`
 - **Date:** 6 December 2026
 - **Status:** open

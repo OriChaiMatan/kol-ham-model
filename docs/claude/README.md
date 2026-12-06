@@ -21,13 +21,13 @@ Owner: Ori. Ori alone approves and merges PRs. `main` is protected.
 | 3 | [03-web-chat.md](03-web-chat.md) | Chat window in the browser (RTL, Messenger-style) | merged, 6 December 2026 |
 | 4 | [04-safety-emergency-memory.md](04-safety-emergency-memory.md) | Safety rules + phrase list, emergency flow, precise forget, memory updates (plan stages A to D) | open |
 
-Plan: [plan-model-improvements.md](plan-model-improvements.md) (stages A to F; A to D in PR 4).
+Plan: [plan-model-improvements.md](plan-model-improvements.md) (stages A to F; A to D in PR #4).
 
 ## Current state
 
-*Last updated: 6 December 2026, PR 4.*
+*Last updated: 6 December 2026, PR #4.*
 
-- **Works:** text conversation engine, end to end. Real model: 48/48 on the first 8 scenarios (before PR 4). Mock: 84/84 on 12 scenarios. 143 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 48/48 on the first 8 scenarios (before PR #4). Mock: 84/84 on 12 scenarios. 143 unit tests, including 100 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
@@ -40,7 +40,7 @@ Plan: [plan-model-improvements.md](plan-model-improvements.md) (stages A to F; A
 
 | Item | From | Notes |
 |---|---|---|
-| Real-model eval after PR 4 | 4 | New prompt fields (emergencyAnswer, memoryUpdates, forget selection) checked only with the mock |
+| Real-model eval after PR #4 | 4 | New prompt fields (emergencyAnswer, memoryUpdates, forget selection) checked only with the mock |
 | Plan stages E (conversation, level 1) and F (trends, latency) | plan | Not started |
 | Enforce the spec-per-PR rule | 4 | Next PR: GitHub Action + PR template + a skill that writes the spec |
 | Professional review of the safety matrix | #1 | Blocks any pilot with real people |
@@ -55,7 +55,7 @@ Plan: [plan-model-improvements.md](plan-model-improvements.md) (stages A to F; A
 
 ### Bugs found in review (6 December 2026)
 
-All 11 fixed in PR 4 (see its spec). Still open, for Ori's decision: in CLOSING any utterance ends the call, even "רגע, שכחתי לספר לך" (plan stage E).
+All 11 fixed in PR #4 (see its spec). Still open, for Ori's decision: in CLOSING any utterance ends the call, even "רגע, שכחתי לספר לך" (plan stage E).
 
 ## How to add a spec (every PR)
 
