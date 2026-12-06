@@ -46,6 +46,7 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 - `npm run chat:web`: a local server (`src/web/server.ts`, Node `http`, no new dependencies) and one page (`src/web/index.html`).
 - The page: Hebrew RTL chat bubbles, persona picker, mock-model switch, engine panel per turn (intent, state, risk with reasons, goal, alert, latency), the slow path when it lands (summary, memory added, late alert), and the active memory list.
 - Ctrl+C in the terminal saves the open call before the server stops.
+- Design: white with blue tones, Messenger-style bubbles (person in blue, Noa in light gray). Risk levels keep their own colors.
 
 **Key decisions and why**
 - **Browser page, not Electron.** Lighter to build and keep. Can grow into the operator view later.

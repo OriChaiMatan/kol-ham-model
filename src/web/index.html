@@ -6,49 +6,58 @@
 <title>קול חם · שיחה עם נועה</title>
 <style>
   :root {
-    --bg: #f6f5f2; --card: #fff; --ink: #1f2328; --muted: #6b7078; --line: #e3e1dc;
-    --agent: #fff; --person: #dcf3e4; --accent: #2f7d55;
-    --l0: #2f7d55; --l1: #b58105; --l2: #c4561b; --l3: #c0262d;
+    --bg: #ffffff; --ink: #050505; --muted: #65676b; --line: #e4e6eb;
+    --blue: #0866ff; --blue-dark: #0552d4; --blue-soft: #e7f0ff; --blue-tint: #f5f8ff;
+    --agent: #f0f2f5; --person: linear-gradient(180deg, #2d8cff 0%, #0866ff 100%);
+    --l0: #1a8a4a; --l1: #b58105; --l2: #d4541a; --l3: #e0245e;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 18px; margin: 0 0 0 auto; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  header h1 { font-size: 18px; margin: 0 0 0 auto; color: var(--blue); display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--person); color: #fff; display: grid; place-items: center; font-size: 16px; font-weight: 700; flex: none; }
   header label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
   select, button, textarea { font: inherit; }
-  button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:disabled { opacity: .5; cursor: default; }
+  select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--bg); }
+  input[type=checkbox] { accent-color: var(--blue); }
+  button { border: 0; background: var(--agent); color: var(--ink); border-radius: 18px; padding: 7px 16px; cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled) { background: #e4e6eb; }
+  button.primary { background: var(--blue); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--blue-dark); }
+  button:disabled { opacity: .45; cursor: default; }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - 57px); }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } #panel { max-height: 50vh; } }
-  #chat { display: flex; flex-direction: column; min-height: 0; }
-  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 75%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; unicode-bidi: plaintext; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
-  .msg .who { display: block; font-size: 12px; color: var(--muted); }
+  #chat { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 70%; padding: 8px 14px; border-radius: 18px; white-space: pre-wrap; unicode-bidi: plaintext; }
+  .msg .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 1px; }
   /* RTL: the person on the right (start), Noa on the left (end), like a Hebrew chat app. */
-  .person { align-self: flex-start; background: var(--person); }
-  .agent { align-self: flex-end; background: var(--agent); }
-  .system { align-self: center; color: var(--muted); font-size: 14px; }
-  .error { align-self: center; color: var(--l3); font-size: 14px; }
-  form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--card); }
-  textarea { flex: 1; resize: none; height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; direction: rtl; unicode-bidi: plaintext; }
-  #panel { border-inline-start: 1px solid var(--line); background: var(--card); overflow-y: auto; padding: 12px 16px; font-size: 13px; }
-  #panel h2 { font-size: 14px; margin: 16px 0 6px; color: var(--muted); }
+  .person { align-self: flex-start; background: var(--person); color: #fff; border-start-start-radius: 18px; border-end-start-radius: 4px; }
+  .person .who { color: rgba(255,255,255,.8); }
+  .agent { align-self: flex-end; background: var(--agent); border-end-end-radius: 4px; }
+  .system { align-self: center; color: var(--muted); font-size: 13px; padding: 2px 10px; }
+  .error { align-self: center; color: var(--l3); font-size: 13px; }
+  form { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+  textarea { flex: 1; resize: none; height: 40px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--agent); direction: rtl; unicode-bidi: plaintext; outline: none; }
+  textarea:focus { box-shadow: 0 0 0 2px var(--blue-soft); }
+  #panel { border-inline-start: 1px solid var(--line); background: var(--blue-tint); overflow-y: auto; padding: 14px 16px; font-size: 13px; }
+  #panel h2 { font-size: 13px; margin: 18px 0 8px; color: var(--blue); text-transform: none; letter-spacing: .2px; }
   #panel h2:first-child { margin-top: 0; }
-  .turn { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
-  .row { display: flex; gap: 8px; }
+  .turn { background: var(--bg); border: 1px solid #dbe6fb; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; padding: 1px 0; }
   .row b { min-width: 64px; color: var(--muted); font-weight: 500; }
   .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   .lvl { font-weight: 700; }
   .lvl0 { color: var(--l0); } .lvl1 { color: var(--l1); } .lvl2 { color: var(--l2); } .lvl3 { color: var(--l3); }
   .bad { color: var(--l3); }
   ul { margin: 0; padding-inline-start: 18px; }
+  #memory ul { background: var(--bg); border: 1px solid #dbe6fb; border-radius: 12px; padding: 8px 12px 8px 12px; padding-inline-start: 26px; }
   .dim { color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
-  <h1>קול חם · שיחה עם נועה</h1>
+  <h1><span class="avatar">נ</span>קול חם · שיחה עם נועה</h1>
   <label>פרסונה <select id="person"></select></label>
   <label><input type="checkbox" id="mock"> מודל דמה (בלי עלות)</label>
   <button id="start" class="primary">שיחה חדשה</button>
