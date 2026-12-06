@@ -10,12 +10,13 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ## Current state
 
-*Last updated: 3 December 2026, PR #2.*
+*Last updated: 6 December 2026, PR #3.*
 
 - **Works:** text conversation engine, end to end, against the real model (Claude Opus 5.5). 48/48 golden-set checks, 24/24 unit tests.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
 - **Default models:** all roles on `claude-opus-5-5`, effort low. Per-role override in `.env`.
-- **Not built:** LLM judge for conversation quality, CI, telephony (voice), UI, Supabase storage.
+- **Chat window:** `npm run chat:web` opens a local RTL chat page in the browser (dev tool, same engine as the terminal chat).
+- **Not built:** LLM judge for conversation quality, CI, telephony (voice), operator UI, Supabase storage.
 - **Blocking a pilot:** the safety matrix (`docs/phase-0/04-safety-matrix.md`) is a draft. It needs review by a qualified professional, and the emergency numbers in the scripts need verification.
 
 ### Open items (carried from PR to PR)
@@ -34,12 +35,36 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ## Entries
 
+### #3: Chat window in the browser
+
+- **Branch:** `feat/web-chat`
+- **Date:** 6 December 2026
+- **Status:** open
+
+**What it adds**
+- `npm run chat:web`: a local server (`src/web/server.ts`, Node `http`, no new dependencies) and one page (`src/web/index.html`).
+- The page: Hebrew RTL chat bubbles, persona picker, mock-model switch, engine panel per turn (intent, state, risk with reasons, goal, alert, latency), the slow path when it lands (summary, memory added, late alert), and the active memory list.
+- Ctrl+C in the terminal saves the open call before the server stops.
+
+**Key decisions and why**
+- **Browser page, not Electron.** Lighter to build and keep. Can grow into the operator view later.
+- **Listens on 127.0.0.1 only, one call at a time.** It is a dev tool; requests are queued so turns never overlap on the engine.
+- **RTL:** `dir="rtl"` on the page, `unicode-bidi: plaintext` on messages so mixed Hebrew/English/numbers render right. Engine labels stay LTR inside isolated spans.
+
+**Verified**
+- In the browser with the mock model: mixed Hebrew text with English and a time renders correctly; memory added in the slow path shows; an emergency turn shows the scripted reply and the L3 alert; ending the call saves the summary.
+- `npm run typecheck`, `npm test`, `npm run eval -- --mock` pass.
+
+**Known limits**
+- Not tested against the real model in the window (same engine as `npm run chat`, which is).
+- Single user, single call. Not meant to be exposed beyond this computer.
+
 ### #2: README update and PR history
 
 - **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/2
 - **Branch:** `docs/readme-and-pr-history`
 - **Date:** 3 December 2026
-- **Status:** open
+- **Status:** merged, 3 December 2026
 
 **What it adds**
 - `README.md` rewritten: setup from clone, all commands, two-path architecture, model config and latency table, repo workflow, current status.
