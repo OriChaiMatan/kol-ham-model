@@ -9,14 +9,14 @@
 
 `npm run chat:web` opens the chat in a local browser window instead of the terminal. It runs the same engine as `npm run chat`. The window is Hebrew RTL, with a Messenger-style design in white and blue.
 
-This PR also moves the PR history into this folder, `docs/claude/`.
+This PR also moves the PR history into `docs/claude/` (moved to `.claude/` in PR #5).
 
 ## What it adds
 
 - `src/web/server.ts`: a local server on Node `http`, with no new dependencies.
 - `src/web/index.html`: one page with no build step.
 - `package.json`: the `chat:web` script.
-- `docs/claude/`: this folder. `README.md` is the index, current state and open items, plus one spec per PR.
+- `docs/claude/` (now `.claude/`, PR #5): `README.md` is the index, current state and open items, plus one spec per PR.
 
 ## How it works
 
@@ -55,7 +55,7 @@ This PR also moves the PR history into this folder, `docs/claude/`.
 - **A browser page, not Electron.** Lighter to build and keep, and it can grow into the operator view later.
 - **Local only, single user.** It is a dev tool, not a service.
 - **No framework, no build.** One HTML file is enough at this stage.
-- **One context folder (`docs/claude/`) with a spec per PR,** instead of one long history file. Each spec can hold enough detail (file map, endpoints, lessons) without the index growing.
+- **One context folder (`docs/claude/`, now `.claude/`) with a spec per PR,** instead of one long history file. Each spec can hold enough detail (file map, endpoints, lessons) without the index growing.
 
 ## Verified
 
