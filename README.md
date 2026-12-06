@@ -82,7 +82,7 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 | תיקייה | תפקיד |
 |---|---|
 | `docs/phase-0/` | חמשת מסמכי שלב 0: זהות, מפת שיחה, זיכרון, בטיחות, סט זהב. **זה מקור האמת להתנהגות** |
-| `docs/PR-HISTORY.md` | היסטוריית ה-PRים: מה נבנה, למה, ומה פתוח |
+| `docs/claude/` | ההקשר לקלוד: מצב נוכחי, משימות פתוחות, ומסמך (ספק) לכל PR: מה נבנה, איך זה עובד, ולמה |
 | `src/engine/` | `machine.ts` (XState), `planner.ts` (מטרת התשובה), `validator.ts`, `style.ts`, `conversation.ts` (התור המלא) |
 | `src/llm/` | ממשק `LLMAdapter`, מימוש Anthropic, ומימוש mock |
 | `src/memory/` | אחסון (JSON עכשיו, Supabase בהמשך), זיכרון עם תוקף, מגמות |
@@ -99,7 +99,7 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 
 - `main` מוגן. אין push ישיר, כל שינוי עובר ב-PR, ורק Ori מאשר וממזג.
 - לפני PR: `npm run typecheck`, `npm test`, `npm run eval -- --mock`.
-- כל PR מוסיף רשומה ל-[`docs/PR-HISTORY.md`](docs/PR-HISTORY.md).
+- כל PR מוסיף ספק משלו לתיקייה [`docs/claude/`](docs/claude/README.md).
 - `.env` ו-`data/` לא נכנסים לגיט אף פעם. רק פרסונות סינתטיות.
 
 ## מצב נוכחי
@@ -109,4 +109,4 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 - **טבלת הבטיחות היא טיוטה.** אסור לפיילוט עם אנשים אמיתיים לפני בדיקה של איש מקצוע. מספרי החירום בתסריטים צריכים אימות.
 - חלון שיחה בדפדפן לבדיקות (מקומי בלבד).
 - עוד לא נבנו: שופט LLM לאיכות השיחה, CI, טלפוניה (קול), ממשק למפעיל, Supabase.
-- הפירוט המלא ומה פתוח: [`docs/PR-HISTORY.md`](docs/PR-HISTORY.md).
+- הפירוט המלא ומה פתוח: [`docs/claude/README.md`](docs/claude/README.md).

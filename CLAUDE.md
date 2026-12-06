@@ -12,7 +12,7 @@ The model handles the language, the system handles the process, a human makes th
 
 ## Start here
 
-Read `docs/PR-HISTORY.md` at the start of every session: current state, open items, and why things are the way they are.
+Read `docs/claude/README.md` at the start of every session: the project in short, current state, open items, known bugs, and an index of specs (one per PR). Open a spec (`docs/claude/NN-*.md`) when the task touches its area.
 
 ## Source of truth
 
@@ -26,5 +26,5 @@ Read `docs/PR-HISTORY.md` at the start of every session: current state, open ite
 - Storage sits behind `MemoryStore`. Supabase replaces `JsonFileStore` without engine changes.
 - Before a change is done: `npm run typecheck`, `npm test`, `npm run eval -- --mock`. Run `npm run eval` against the real model when prompts, planner, or analysis change (it costs money: ask first).
 - Git: `main` is protected. Work on a branch, open a PR, and never merge. Only Ori approves and merges. Before pushing to a PR branch, check the PR is still open (`gh pr view <n> --json state`); after a merge, branch again from `origin/main`.
-- Every PR adds an entry to `docs/PR-HISTORY.md` (what, key decisions and why, verified results, known limits) and updates its "Current state" and open items. Update `README.md` when commands or status change.
+- Every PR adds a spec `docs/claude/NN-short-name.md` (summary, what it adds, how it works, key decisions and why, verified, known limits, lessons), a row in the index, and updates "Current state" and open items in `docs/claude/README.md`. Update `README.md` when commands or status change.
 - The safety matrix is a draft until reviewed by a qualified professional. No pilot with real people before that.
