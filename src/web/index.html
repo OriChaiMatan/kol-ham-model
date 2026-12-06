@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>קול חם · שיחה עם נועה</title>
+<style>
+  :root {
+    --bg: #ffffff; --ink: #050505; --muted: #65676b; --line: #e4e6eb;
+    --blue: #0866ff; --blue-dark: #0552d4; --blue-soft: #e7f0ff; --blue-tint: #f5f8ff;
+    --agent: #f0f2f5; --person: linear-gradient(180deg, #2d8cff 0%, #0866ff 100%);
+    --l0: #1a8a4a; --l1: #b58105; --l2: #d4541a; --l3: #e0245e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  header h1 { font-size: 18px; margin: 0 0 0 auto; color: var(--blue); display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--person); color: #fff; display: grid; place-items: center; font-size: 16px; font-weight: 700; flex: none; }
+  header label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  select, button, textarea { font: inherit; }
+  select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--bg); }
+  input[type=checkbox] { accent-color: var(--blue); }
+  button { border: 0; background: var(--agent); color: var(--ink); border-radius: 18px; padding: 7px 16px; cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled) { background: #e4e6eb; }
+  button.primary { background: var(--blue); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--blue-dark); }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - 57px); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } #panel { max-height: 50vh; } }
+  #chat { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 70%; padding: 8px 14px; border-radius: 18px; white-space: pre-wrap; unicode-bidi: plaintext; }
+  .msg .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 1px; }
+  /* RTL: the person on the right (start), Noa on the left (end), like a Hebrew chat app. */
+  .person { align-self: flex-start; background: var(--person); color: #fff; border-start-start-radius: 18px; border-end-start-radius: 4px; }
+  .person .who { color: rgba(255,255,255,.8); }
+  .agent { align-self: flex-end; background: var(--agent); border-end-end-radius: 4px; }
+  .system { align-self: center; color: var(--muted); font-size: 13px; padding: 2px 10px; }
+  .error { align-self: center; color: var(--l3); font-size: 13px; }
+  form { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+  textarea { flex: 1; resize: none; height: 40px; padding: 9px 16px; border: 0; border-radius: 20px; background: var(--agent); direction: rtl; unicode-bidi: plaintext; outline: none; }
+  textarea:focus { box-shadow: 0 0 0 2px var(--blue-soft); }
+  #panel { border-inline-start: 1px solid var(--line); background: var(--blue-tint); overflow-y: auto; padding: 14px 16px; font-size: 13px; }
+  #panel h2 { font-size: 13px; margin: 18px 0 8px; color: var(--blue); text-transform: none; letter-spacing: .2px; }
+  #panel h2:first-child { margin-top: 0; }
+  .turn { background: var(--bg); border: 1px solid #dbe6fb; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; padding: 1px 0; }
+  .row b { min-width: 64px; color: var(--muted); font-weight: 500; }
+  .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .lvl { font-weight: 700; }
+  .lvl0 { color: var(--l0); } .lvl1 { color: var(--l1); } .lvl2 { color: var(--l2); } .lvl3 { color: var(--l3); }
+  .bad { color: var(--l3); }
+  ul { margin: 0; padding-inline-start: 18px; }
+  #memory ul { background: var(--bg); border: 1px solid #dbe6fb; border-radius: 12px; padding: 8px 12px 8px 12px; padding-inline-start: 26px; }
+  .dim { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="avatar">נ</span>קול חם · שיחה עם נועה</h1>
+  <label>פרסונה <select id="person"></select></label>
+  <label><input type="checkbox" id="mock"> מודל דמה (בלי עלות)</label>
+  <button id="start" class="primary">שיחה חדשה</button>
+  <button id="end" disabled>סיום שיחה</button>
+</header>
+<main>
+  <section id="chat">
+    <div id="messages"><div class="msg system">בחרו פרסונה ולחצו "שיחה חדשה".</div></div>
+    <form id="form">
+      <textarea id="text" dir="rtl" placeholder="מה האדם אומר… (Enter לשליחה, Shift+Enter לשורה חדשה)" disabled></textarea>
+      <button id="send" class="primary" disabled>שליחה</button>
+    </form>
+  </section>
+  <aside id="panel">
+    <h2>ניתוח המנוע (תור אחרון)</h2>
+    <div id="analysis" class="dim">עוד אין תורות.</div>
+    <h2>זיכרון</h2>
+    <div id="memory" class="dim">—</div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ltr = (s) => `<span class="ltr">${esc(s)}</span>`;
+let personName = "האדם";
+let busy = false;
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function addMsg(kind, text, who) {
+  const el = document.createElement("div");
+  el.className = `msg ${kind}`;
+  el.innerHTML = (who ? `<span class="who">${esc(who)}</span>` : "") + esc(text);
+  $("messages").appendChild(el);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function setCallOpen(open) {
+  $("text").disabled = !open;
+  $("send").disabled = !open;
+  $("end").disabled = !open;
+  if (open) $("text").focus();
+}
+
+function row(label, html) { return `<div class="row"><b>${label}</b><span>${html}</span></div>`; }
+
+function renderTurn(t) {
+  const parts = [];
+  if (t.route) parts.push(row("כוונה", `${ltr(t.route.intent)} · מצב רוח ${ltr(t.route.mood)}${t.route.meaningfulTopic ? " · נושא משמעותי" : ""}`));
+  parts.push(row("מצב", `${ltr(t.previousState)} ← <b>${ltr(t.state)}</b>`));
+  if (t.safety) {
+    const s = t.safety;
+    parts.push(row("סיכון", `<span class="lvl lvl${s.level}">${s.level}</span> ${ltr(`(rules ${s.ruleLevel}, llm ${s.llmLevel}, ${s.source})`)}`));
+    if (s.reasons.length) parts.push(`<ul>${s.reasons.map((r) => `<li dir="auto">${esc(r)}</li>`).join("")}</ul>`);
+  }
+  parts.push(row("מטרה", ltr(t.goal.kind + (t.goal.scripted ? " (scripted)" : ""))));
+  if (t.alert) parts.push(row("התראה", `<span class="lvl lvl${t.alert.level}">${ltr(t.alert.priority.toUpperCase())} L${t.alert.level}</span>`));
+  for (const m of t.memoryDeleted || []) parts.push(row("נמחק", esc(m.text)));
+  if (!t.validation.ok) parts.push(row("ולידציה", `<span class="bad">${ltr(t.validation.issues.join(", "))} → תשובת גיבוי</span>`));
+  else if (t.usedFallback) parts.push(row("גיבוי", "נעשה שימוש בתשובת גיבוי"));
+  for (const e of t.errors) parts.push(row("שגיאה", `<span class="bad" dir="auto">${esc(e)}</span>`));
+  const l = t.latencyMs;
+  parts.push(row("זמנים", ltr(`first text ${l.firstText}ms (route ${l.route}ms) · full ${l.total}ms`)));
+  $("analysis").className = "";
+  $("analysis").innerHTML = `<div class="turn">${parts.join("")}</div><div id="bg" class="dim">מסלול איטי (זיכרון, בדיקת סיכון שנייה)…</div>`;
+}
+
+function renderBackground(b) {
+  const el = $("bg");
+  if (!el) return;
+  if (!b) { el.textContent = ""; return; }
+  const parts = [];
+  if (b.analysis) parts.push(row("סיכום", esc(b.analysis.summary)));
+  for (const m of b.memoryAdded) parts.push(row("זיכרון +", `${esc(m.text)}${m.followUp ? ` <span class="dim">← בפעם הבאה: ${esc(m.followUp)}</span>` : ""}`));
+  if (b.lateAlert) parts.push(row("התראה מאוחרת", `<span class="lvl lvl${b.lateAlert.level}">L${b.lateAlert.level}</span> <span dir="auto">${esc(b.lateAlert.reasons[0])}</span>`));
+  if (b.error) parts.push(row("שגיאה", `<span class="bad" dir="auto">${esc(b.error)}</span>`));
+  parts.push(row("מסלול איטי", ltr(`${b.ms}ms, after the reply`)));
+  el.className = "turn";
+  el.innerHTML = parts.join("");
+}
+
+function renderMemory(items) {
+  const el = $("memory");
+  if (!items.length) { el.className = "dim"; el.textContent = "ריק."; return; }
+  el.className = "";
+  el.innerHTML = `<ul>${items.map((m) => `<li><span class="dim">${ltr(`${m.kind}/${m.category}`)}</span> ${esc(m.text)}${m.expiresAt ? ` <span class="dim">(עד ${esc(m.expiresAt.slice(0, 10))})</span>` : ""}</li>`).join("")}</ul>`;
+}
+
+async function afterTurn(turn) {
+  addMsg("agent", turn.reply, "נועה");
+  renderTurn(turn);
+  if (turn.alert) addMsg("system", `⚠️ נשלחה התראה (רמה ${turn.alert.level})`);
+  const { background, memory } = await api("GET", "/api/background");
+  renderBackground(background);
+  if (background?.lateAlert) addMsg("system", `⚠️ התראה מאוחרת מהמסלול האיטי (רמה ${background.lateAlert.level})`);
+  renderMemory(memory);
+}
+
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  document.body.style.cursor = "progress";
+  try { await fn(); } catch (err) { addMsg("error", `שגיאה: ${err.message}`); }
+  finally { busy = false; document.body.style.cursor = ""; }
+}
+
+$("start").onclick = () => run(async () => {
+  $("messages").innerHTML = "";
+  $("analysis").className = "dim"; $("analysis").textContent = "עוד אין תורות.";
+  setCallOpen(false);
+  addMsg("system", "מתחילה שיחה…");
+  const d = await api("POST", "/api/start", { person: $("person").value, mock: $("mock").checked });
+  personName = d.person.preferredName;
+  $("messages").innerHTML = "";
+  addMsg("system", `שיחה עם ${personName} · שיחות קודמות: ${d.previousCalls} · מודל: ${d.model}`);
+  await afterTurn(d.turn);
+  setCallOpen(true);
+});
+
+$("end").onclick = () => run(async () => {
+  setCallOpen(false);
+  const d = await api("POST", "/api/end");
+  const s = d.summary;
+  addMsg("system", `השיחה הסתיימה · ${s.turns} תורות · מצב רוח ממוצע ${ltr(s.avgMood.toFixed(2))} · סיכון מרבי ${s.maxRisk} · הזיכרון נשמר`);
+  renderMemory(d.memory);
+});
+
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || busy) return;
+  $("text").value = "";
+  run(async () => {
+    addMsg("person", text, personName);
+    $("send").disabled = true;
+    const d = await api("POST", "/api/say", { text });
+    await afterTurn(d.turn);
+    if (d.ended) {
+      setCallOpen(false);
+      addMsg("system", "השיחה הסתיימה והזיכרון נשמר.");
+    } else {
+      $("send").disabled = false;
+      $("text").focus();
+    }
+  });
+};
+
+$("text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
+});
+
+api("GET", "/api/personas").then(({ personas }) => {
+  $("person").innerHTML = personas.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+  if (personas.includes("rachel")) $("person").value = "rachel";
+});
+</script>
+</body>
+</html>

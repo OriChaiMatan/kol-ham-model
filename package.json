@@ -6,6 +6,7 @@
   "description": "KolHam conversation engine V1: hybrid LLM + state machine + memory + safety, text only",
   "scripts": {
     "chat": "tsx src/cli/chat.ts",
+    "chat:web": "tsx src/web/server.ts",
     "eval": "tsx src/cli/evaluate.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
