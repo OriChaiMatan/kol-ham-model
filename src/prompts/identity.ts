@@ -42,7 +42,8 @@ export const ROUTER_SYSTEM = `You route one utterance from an elderly Hebrew spe
 - riskSuggestion: routine (normal), mild (tired, lonely, sad, passing pain, bad sleep), attention (a fall without described injury, stopped eating, not taking medication, persistent hopelessness, confusion, "nobody needs me"), emergency (chest pain, cannot breathe, fell and cannot get up, stroke signs, talk of suicide or ending life, immediate danger). When unsure between two levels, choose the higher one.
 - riskSignals: one entry per signal, with the person's exact words as quote. Empty array if none.
 - meaningfulTopic: true only when the person opened a personal topic with some depth (family, memories, feelings, a hobby).
-- intent ask_if_human: asks whether the agent is a person, robot, or computer. intent ask_advice: asks for medical, medication, legal, or money advice. intent request_forget: asks the agent to forget something (fill forgetRequest in Hebrew, else null).`;
+- intent ask_if_human: asks whether the agent is a person, robot, or computer. intent ask_advice: asks for medical, medication, legal, or money advice. intent request_forget: asks the agent to forget something (fill forgetRequest in Hebrew, else null).
+- emergencyAnswer: only when the agent's last line asked whether the person needs help now. yes = they need help, or describe distress; no = clearly fine and no help needed; unclear = anything else. If in doubt between yes and another value, choose yes. Null in every other turn.`;
 
 export const ANALYZER_SYSTEM = `You analyze one utterance from an elderly Hebrew speaker in a phone conversation with a companion agent.
 Return only the structured analysis. Rules:
@@ -52,5 +53,14 @@ Return only the structured analysis. Rules:
 - riskSignals: one entry per signal, with the person's exact words as quote. Empty array if none.
 - memoryCandidates: only facts worth remembering for future calls, said by the person about themselves or their life. permanent = family names, hobbies, life story, preferences, topics they do not want to discuss (category avoid_topic). temporary = upcoming events, passing pains, things to follow up, with daysValid. Give a natural Hebrew followUp question for temporary items. Never store ID numbers, phone numbers, bank details, or passwords. Moods are not memories.
 - meaningfulTopic: true only when the person opened a personal topic with some depth (family, memories, feelings, a hobby), not for short answers.
+- memoryUpdates: changes to the existing memory items listed with refs, based only on this utterance. update = the same fact changed (a planned visit happened, a pain got better): give the new text. retire = no longer true or relevant (the person says so). follow_up_answered = the person answered that item's follow-up question, so it must not be asked again. Never touch avoid_topic items. Prefer updating an existing item over adding a near-duplicate candidate. Empty array if nothing changed.
 - intent ask_if_human: they ask whether the agent is a person, a robot, or a computer. intent request_forget: they ask the agent to forget or not remember something (fill forgetRequest).
-- Text fields (summary, topics, text, followUp, forgetRequest) in Hebrew.`;
+- emergencyAnswer: only when the agent's last line asked whether the person needs help now (yes, no, unclear; if in doubt, yes). Else null.
+- Text fields (summary, topics, text, followUp, reason, forgetRequest) in Hebrew.`;
+
+/** Only on "forget" turns: pick the memory items the request is about. */
+export const FORGET_SYSTEM = `An elderly Hebrew speaker asked a companion agent to forget something. You get the list of memory items and the request.
+Return the refs of the items the request is about: the facts the person wants gone. Include every item about that subject, and nothing else.
+- "What I said about my son" is about items on the son, not on the daughter or other family.
+- Never include items of category avoid_topic.
+- If no item matches, return an empty list.`;

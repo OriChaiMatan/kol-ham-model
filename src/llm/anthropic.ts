@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { z } from "zod";
+import { z } from "zod";
 import { AnalysisSchema, RouteSchema, type Analysis, type Route, type Turn } from "../types.js";
-import { ANALYZER_SYSTEM, ROUTER_SYSTEM } from "../prompts/identity.js";
-import type { AnalyzeInput, LLMAdapter, ReplyInput, ReplyOptions } from "./adapter.js";
+import { ANALYZER_SYSTEM, FORGET_SYSTEM, ROUTER_SYSTEM } from "../prompts/identity.js";
+import type { AnalyzeInput, LLMAdapter, ReplyInput, ReplyOptions, SelectForgetInput } from "./adapter.js";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -58,12 +58,23 @@ function transcriptToMessages(transcript: Turn[]): Anthropic.Beta.BetaMessagePar
   return msgs;
 }
 
+const ForgetSelectionSchema = z.object({
+  refs: z.array(z.string()).describe("Refs of the items the request is about. Empty if none"),
+});
+
 function analysisPrompt(input: AnalyzeInput, withMemory: boolean): string {
   const recent = input.recentTurns
     .slice(-6)
     .map((t) => `${t.speaker === "person" ? input.profile.preferredName : "נועה"}: ${t.text}`)
     .join("\n");
-  return `${withMemory ? `Known memory about the person:\n${input.memoryBrief}\n\n` : ""}Recent conversation:\n${recent || "(start of call)"}\n\nUtterance to analyze (from ${input.profile.preferredName}):\n${input.utterance}`;
+  const memory = !withMemory
+    ? ""
+    : input.memoryItems?.length
+      ? `Existing memory items (ref, category, text, open follow-up):\n${input.memoryItems
+          .map((m) => `[${m.ref}] (${m.category}) ${m.text}${m.followUp ? ` | follow-up: ${m.followUp}` : ""}`)
+          .join("\n")}\n\n`
+      : `Known memory about the person:\n${input.memoryBrief}\n\n`;
+  return `${memory}Recent conversation:\n${recent || "(start of call)"}\n\nUtterance to analyze (from ${input.profile.preferredName}):\n${input.utterance}`;
 }
 
 export class AnthropicAdapter implements LLMAdapter {
@@ -101,6 +112,20 @@ export class AnthropicAdapter implements LLMAdapter {
   /** Background: full analysis with memory candidates. */
   async analyze(input: AnalyzeInput): Promise<Analysis> {
     return this.structured(this.opts.memory, ANALYZER_SYSTEM, AnalysisSchema, analysisPrompt(input, true), 4000);
+  }
+
+  /** Only on "forget" turns: which items the request is about. Uses the fast route model. */
+  async selectForget(input: SelectForgetInput): Promise<string[]> {
+    const list = input.items.map((m) => `[${m.ref}] (${m.category}) ${m.text}`).join("\n");
+    const out = await this.structured(
+      this.opts.route,
+      FORGET_SYSTEM,
+      ForgetSelectionSchema,
+      `Memory items:\n${list || "(none)"}\n\nThe person asked to forget:\n${input.request}`,
+      1000,
+    );
+    const known = new Set(input.items.map((m) => m.ref));
+    return out.refs.filter((r) => known.has(r));
   }
 
   async reply(input: ReplyInput, opts: ReplyOptions = {}): Promise<string> {

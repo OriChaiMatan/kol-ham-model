@@ -9,7 +9,8 @@
     "chat:web": "tsx src/web/server.ts",
     "eval": "tsx src/cli/evaluate.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "safety:report": "tsx src/cli/safety-report.ts"
   },
   "engines": {
     "node": ">=20"

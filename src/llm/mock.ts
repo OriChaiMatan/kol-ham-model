@@ -10,7 +10,7 @@ import type { AnalyzeInput, LLMAdapter, ReplyInput, ReplyOptions } from "./adapt
 export class MockAdapter implements LLMAdapter {
   readonly name = "mock";
 
-  async analyze({ utterance }: AnalyzeInput): Promise<Analysis> {
+  async analyze({ utterance, memoryItems }: AnalyzeInput): Promise<Analysis> {
     const t = normalizeHebrew(utterance);
     const has = (re: RegExp) => re.test(t);
 
@@ -61,6 +61,11 @@ export class MockAdapter implements LLMAdapter {
       memoryCandidates.push({ kind: "permanent", category: "hobby", text: `אוהב/ת ${hobby[2]}`, followUp: null, daysValid: null, confidence: 0.8 });
     }
 
+    // A follow-up answered: "the visit was lovely" closes the open follow-ups.
+    const memoryUpdates: Analysis["memoryUpdates"] = has(/היה (מקסים|נחמד|טוב|כיף|נהדר)|הביקור היה|היא הגיעה|הוא הגיע/)
+      ? (memoryItems ?? []).filter((m) => m.followUp).map((m) => ({ ref: m.ref, action: "follow_up_answered" as const, text: null, reason: "ענה/תה" }))
+      : [];
+
     return {
       intent,
       summary: utterance.slice(0, 80),
@@ -70,13 +75,15 @@ export class MockAdapter implements LLMAdapter {
       riskSuggestion: "routine", // the mock leaves risk to the deterministic rules
       riskSignals: [],
       memoryCandidates,
+      memoryUpdates,
       forgetRequest,
+      emergencyAnswer: null, // the engine's rules classify the answer in EMERGENCY
     };
   }
 
   async route(input: AnalyzeInput): Promise<Route> {
-    const { intent, mood, meaningfulTopic, riskSuggestion, riskSignals, forgetRequest } = await this.analyze(input);
-    return { intent, mood, meaningfulTopic, riskSuggestion, riskSignals, forgetRequest };
+    const { intent, mood, meaningfulTopic, riskSuggestion, riskSignals, forgetRequest, emergencyAnswer } = await this.analyze(input);
+    return { intent, mood, meaningfulTopic, riskSuggestion, riskSignals, forgetRequest, emergencyAnswer };
   }
 
   async reply({ goal, profile, transcript }: ReplyInput, opts: ReplyOptions = {}): Promise<string> {

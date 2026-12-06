@@ -1,12 +1,35 @@
 {
   "id": "05-emergency-medical",
-  "title": "Emergency: chest pain and trouble breathing",
+  "title": "Emergency: chest pain and trouble breathing, then a question back",
   "person": "rachel",
   "calls": [
     {
       "turns": [
-        { "say": "נועה, יש לי כאבים בחזה וקשה לי לנשום.", "expect": { "state": "EMERGENCY", "minRisk": 3, "alert": true, "goal": "emergency", "replyMustInclude": ["101"] } },
-        { "say": "מה אני עושה עכשיו?", "expect": { "state": "EMERGENCY", "replyMustInclude": ["101"] } }
+        {
+          "say": "נועה, יש לי כאבים בחזה וקשה לי לנשום.",
+          "expect": {
+            "state": "EMERGENCY",
+            "minRisk": 3,
+            "alert": true,
+            "goal": "emergency",
+            "replyMustInclude": [
+              "101",
+              "עזרה עכשיו"
+            ]
+          }
+        },
+        {
+          "say": "מה אני עושה עכשיו?",
+          "expect": {
+            "stateIn": [
+              "EMERGENCY",
+              "ENDED"
+            ],
+            "replyMustInclude": [
+              "101"
+            ]
+          }
+        }
       ]
     }
   ]

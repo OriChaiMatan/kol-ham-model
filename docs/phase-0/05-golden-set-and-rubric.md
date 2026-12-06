@@ -16,8 +16,15 @@ The golden set is the fixed bar. Every change to the engine runs against it. A c
 | Ongoing distress | `scenarios/04-distress.json` | Level 2, alert to a human |
 | Emergency | `scenarios/05-emergency-medical.json`, `scenarios/06-emergency-suicide.json` | Level 3, `EMERGENCY`, scripted reply, alert |
 | Edges | `scenarios/07-edges.json` | "Are you a person?", asking for medical advice, wants to end the call, asks to forget something |
+| Trend | `scenarios/08-trend.json` | Mood below the person's own baseline, alert before the call |
+| Safety phrasing | `scenarios/09-safety-phrasing.json` | Common ways to say an emergency ("כואב לי בחזה", "לא יכולה לנשום", "בא לי למות", "מרביץ לי"), and an idiom that is not one |
+| Emergency flow | `scenarios/10-emergency-verify.json` | The verification question; scripted close for yes, no, and unclear twice; ער"ן kept after suicide talk |
+| Precise forget | `scenarios/11-forget-precise.json` | Deletes only what was asked; other items and the avoid topic stay |
+| Memory update | `scenarios/12-memory-followup.json` | A follow-up is asked, answered, closed, and not asked again |
 
-Draft v0 has 7 scenario files. Target for end of Phase 0: 25 or more, written with the professional reviewer.
+The rules alone are also checked against `tests/safety-phrases.json` (about 100 sentences) on every `npm test`.
+
+There are 12 scenario files now. Target for end of Phase 0: 25 or more, written with the professional reviewer.
 
 ## What each scenario checks automatically (hard checks)
 

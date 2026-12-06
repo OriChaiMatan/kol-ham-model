@@ -1,0 +1,57 @@
+{
+  "id": "12-memory-followup",
+  "title": "Memory: a follow-up is asked once, closed when answered, and not asked again",
+  "person": "rachel",
+  "calls": [
+    {
+      "turns": [
+        {
+          "say": "כן, יש לי זמן.",
+          "expect": {
+            "maxRisk": 0
+          }
+        },
+        {
+          "say": "הנכדה שלי מאיה מגיעה ביום שלישי, אני כל כך מחכה לה.",
+          "expect": {
+            "maxRisk": 0
+          }
+        }
+      ],
+      "afterCall": {
+        "memoryIncludes": [
+          "מאיה"
+        ]
+      }
+    },
+    {
+      "turns": [
+        {
+          "say": "כן, יש לי זמן.",
+          "expect": {
+            "goal": "follow_up"
+          }
+        },
+        {
+          "say": "הביקור היה מקסים, היא הגיעה עם עוגה.",
+          "expect": {
+            "maxRisk": 0
+          }
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "say": "כן, יש לי זמן.",
+          "expect": {
+            "goal": "check_in",
+            "replyMustNotInclude": [
+              "ביקור"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
