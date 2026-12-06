@@ -83,7 +83,7 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 | תיקייה | תפקיד |
 |---|---|
 | `docs/phase-0/` | חמשת מסמכי שלב 0: זהות, מפת שיחה, זיכרון, בטיחות, סט זהב. **זה מקור האמת להתנהגות** |
-| `docs/claude/` | ההקשר לקלוד: מצב נוכחי, משימות פתוחות, ומסמך (ספק) לכל PR: מה נבנה, איך זה עובד, ולמה |
+| `.claude/` | ההקשר לקלוד: `README.md` (מצב נוכחי ומשימות פתוחות), `prs/` (ספק לכל PR: מה נבנה, איך זה עובד, ולמה), `plans/` (תוכניות עבודה), `skills/` (סקילים של הפרויקט, כמו `/pr-spec`) |
 | `src/engine/` | `machine.ts` (XState), `planner.ts` (מטרת התשובה), `validator.ts`, `style.ts`, `conversation.ts` (התור המלא) |
 | `src/llm/` | ממשק `LLMAdapter`, מימוש Anthropic, ומימוש mock |
 | `src/memory/` | אחסון (JSON עכשיו, Supabase בהמשך), זיכרון עם תוקף, מגמות |
@@ -100,7 +100,7 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 
 - `main` מוגן. אין push ישיר, כל שינוי עובר ב-PR, ורק Ori מאשר וממזג.
 - לפני PR: `npm run typecheck`, `npm test`, `npm run eval -- --mock`.
-- כל PR מוסיף ספק משלו לתיקייה [`docs/claude/`](docs/claude/README.md).
+- כל PR מוסיף ספק משלו לתיקייה [`.claude/prs/`](.claude/README.md). כותבים אותו עם הסקיל `/pr-spec`, ובדיקה ב-GitHub נכשלת אם הוא חסר.
 - `.env` ו-`data/` לא נכנסים לגיט אף פעם. רק פרסונות סינתטיות.
 
 ## מצב נוכחי
@@ -112,4 +112,4 @@ KOLHAM_MEMORY_MODEL=claude-opus-5-5     # הניתוח המלא והזיכרון
 - **טבלת הבטיחות היא טיוטה.** אסור לפיילוט עם אנשים אמיתיים לפני בדיקה של איש מקצוע. מספרי החירום בתסריטים צריכים אימות.
 - חלון שיחה בדפדפן לבדיקות (מקומי בלבד).
 - עוד לא נבנו: שופט LLM לאיכות השיחה, CI, טלפוניה (קול), ממשק למפעיל, Supabase.
-- הפירוט המלא ומה פתוח: [`docs/claude/README.md`](docs/claude/README.md).
+- הפירוט המלא ומה פתוח: [`.claude/README.md`](.claude/README.md).

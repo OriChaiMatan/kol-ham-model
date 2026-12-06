@@ -18,7 +18,7 @@ This PR makes the repo self-explaining, for Ori and for every new Claude session
   - model config and the latency table;
   - how to work with the repo;
   - current status.
-- `docs/PR-HISTORY.md`: the current state, open items, and one entry per PR. In PR #3 it became this folder, `docs/claude/`.
+- `docs/PR-HISTORY.md`: the current state, open items, and one entry per PR. In PR #3 it became `docs/claude/`, and in PR #5 `.claude/`.
 - `CLAUDE.md`:
   - read the history at session start;
   - every PR adds an entry;

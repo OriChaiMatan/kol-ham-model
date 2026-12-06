@@ -3,11 +3,11 @@
 - **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/4
 - **Branch:** `feat/safety-emergency-memory`
 - **Date:** 6 December 2026
-- **Status:** open
+- **Status:** merged, 6 December 2026
 
 ## Summary
 
-Stages A to D of [plan-model-improvements.md](plan-model-improvements.md), in one PR:
+Stages A to D of [plans/model-improvements.md](../plans/model-improvements.md), in one PR:
 - **A:** the safety rules catch the common phrasings and are tested against a fixed list of about 100 sentences.
 - **B:** EMERGENCY became a scripted flow that keeps listening.
 - **C:** "forget" deletes exactly what was asked, and saves at once.

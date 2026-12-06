@@ -12,7 +12,7 @@ The model handles the language, the system handles the process, a human makes th
 
 ## Start here
 
-Read `docs/claude/README.md` at the start of every session: the project in short, current state, open items, known bugs, and an index of specs (one per PR). Open a spec (`docs/claude/NN-*.md`) when the task touches its area.
+Read `.claude/README.md` at the start of every session: the project in short, current state, open items, known bugs, and an index of specs (one per PR). Open a spec (`.claude/prs/NN-*.md`) when the task touches its area. Plans live in `.claude/plans/`, project skills in `.claude/skills/`.
 
 ## Source of truth
 
@@ -26,5 +26,5 @@ Read `docs/claude/README.md` at the start of every session: the project in short
 - Storage sits behind `MemoryStore`. Supabase replaces `JsonFileStore` without engine changes.
 - Before a change is done: `npm run typecheck`, `npm test`, `npm run eval -- --mock`. Run `npm run eval` against the real model when prompts, planner, or analysis change (it costs money: ask first).
 - Git: `main` is protected. Work on a branch, open a PR, and never merge. Only Ori approves and merges. Before pushing to a PR branch, check the PR is still open (`gh pr view <n> --json state`); after a merge, branch again from `origin/main`.
-- Every PR adds a spec `docs/claude/NN-short-name.md` (summary, what it adds, how it works, key decisions and why, verified, known limits, lessons), a row in the index, and updates "Current state" and open items in `docs/claude/README.md`. Update `README.md` when commands or status change.
+- Every PR adds a spec `.claude/prs/NN-short-name.md`. Write it with the `/pr-spec` skill (`.claude/skills/pr-spec/SKILL.md`), so all specs share one format; it also adds the index row and updates "Current state" and open items in `.claude/README.md`. The `pr-spec` GitHub check fails a PR without a spec. Update `README.md` when commands or status change.
 - The safety matrix is a draft until reviewed by a qualified professional. No pilot with real people before that.

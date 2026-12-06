@@ -1,0 +1,44 @@
+# Every PR to main must add or update a Claude spec in .claude/prs/NN-short-name.md.
+# Write it with the /pr-spec skill (.claude/skills/pr-spec/SKILL.md).
+name: pr-spec
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    name: Claude spec in .claude/prs/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the PR adds or updates a spec
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          specs=$(git diff --name-only --diff-filter=AMR "$BASE_SHA...$HEAD_SHA" -- '.claude/prs/' \
+            | grep -E '^\.claude/prs/[0-9]{2}-[a-z0-9-]+\.md$' || true)
+          if [ -z "$specs" ]; then
+            echo "::error title=Missing PR spec::This PR adds or changes no spec in .claude/prs/. Run /pr-spec in Claude Code (see .claude/README.md)."
+            exit 1
+          fi
+          echo "Spec found:"
+          echo "$specs"
+          missing=0
+          while IFS= read -r f; do
+            for section in "## Summary" "## What it adds" "## How it works" "## Key decisions and why" "## Verified" "## Known limits" "## Lessons"; do
+              if ! grep -qF "$section" "$f"; then
+                echo "::error file=$f,title=Spec section missing::$f has no '$section' section."
+                missing=1
+              fi
+            done
+          done <<< "$specs"
+          exit $missing
