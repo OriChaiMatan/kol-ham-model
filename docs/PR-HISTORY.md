@@ -37,6 +37,7 @@ Every PR adds one entry at the top of "Entries" and updates "Current state".
 
 ### #3: Chat window in the browser
 
+- **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/3
 - **Branch:** `feat/web-chat`
 - **Date:** 6 December 2026
 - **Status:** open
