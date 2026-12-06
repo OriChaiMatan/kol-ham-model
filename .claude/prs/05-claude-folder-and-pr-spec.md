@@ -1,6 +1,6 @@
 # Spec 05: The .claude folder and the spec-per-PR standard
 
-- **PR:** (link after opening)
+- **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/5
 - **Branch:** `chore/claude-folder-and-pr-spec`
 - **Date:** 6 December 2026
 - **Status:** open
