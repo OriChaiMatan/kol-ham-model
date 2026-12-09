@@ -79,6 +79,18 @@ What changed (on top of the sections above, which describe the mechanics that st
 - `src/engine/getting-to-know.ts` (new): areas of life not yet in memory; one per call, rotating, offered "only if there is a natural opening".
 - Simulation: the judge's picture of a good call now names passivity as a failure equal to interrogation; `questionPressure` scores both; new score `gettingToKnow`; new metric `memoriesLearned` (memory items saved in the call), in the report and in `sim:compare`.
 
+## Second trial, after the stance correction (9 December 2026)
+
+Same 3 elders, 1 call, 12 turns. Overall 3.5 → 3.8. ציון 2 → 3.5 (engagement 2.2 → 3.2, felt heard 2.5 → 3.6, words per answer 14 → 26). שושנה 4 → 4 (engagement 3.9 → 4.3, felt heard 2.9 → 3.7, warmth 5). חנה 4.5 → 4. Replies with a question 16% → 62%. Noa learned 9, 11 and 20 memory items per call. Annoyance stayed about 1.
+
+What broke, and the fix (in this PR):
+- ציון's "לא רוצה להטריח" was caught, but the same turn hit the question-streak break, so Noa could not offer anything and the call ended at its liveliest moment. Fix: a polite goodbye beats the streak rule.
+- A formula feelings question ("איך את מרגישה", "איך הרגשת") at the wrong moments: right after חנה's disclosure, three times with שושנה, as ציון's opener. Fix: at most one feelings question a call (`feelingsAsked`); the follow note no longer suggests one; the first SUPPORT turn after a disclosure is presence only (`askMode` none); the check-in reacts to what was said instead of "איך את/ה מרגיש/ה היום".
+- Open questions to a laconic person ("ספר לי על הבת", "מה מחכה לך היום"). Fix: the lead note bans open tell-me questions.
+- Flowery interpretation and chains of compliments; a colourful detail or an offered recipe answered with a feelings question. Fix: prompt lines.
+- "ערב רך" in a morning call; no continuity line for a grieving person. Fix: the call notes carry the part of day in Israel; the close goal adds a gentle continuity line when the person sounded lonely or sad.
+Not re-run after these fixes.
+
 ## Key decisions and why
 
 - **The rhythm is a system rule, not only a prompt line.** The principle of the repo: the system handles the process. A prompt alone kept asking, because each goal asked for a question.
@@ -95,11 +107,11 @@ What changed (on top of the sections above, which describe the mechanics that st
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 170 passing (143 before + 27 new)
+- Unit tests: 174 passing (143 before + 31 new)
 - Mock eval: 84/84
 - Mock simulation: 7 elders, 14 calls, report written; again with שושנה and ציון after the role change (שושנה got follow on every flowing turn). Plumbing only: the mock ignores rhythm and role
 - Real-model eval: not run (it costs money, waiting for a yes)
-- Real-model simulation: one trial on 3 elders, before the post-trial fixes and the stance correction. Not re-run after them
+- Real-model simulation: two trials on 3 elders (3.5, then 3.8 after the stance correction). Not re-run after the second trial's fixes
 
 ## Known limits
 

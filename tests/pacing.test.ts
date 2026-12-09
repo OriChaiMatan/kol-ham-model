@@ -211,3 +211,25 @@ describe("getting to know", () => {
     expect(unknownAreas(known).map((a) => a.id)).not.toContain("friends");
   });
 });
+
+describe("after the second trial", () => {
+  it("a polite goodbye gets its offer even right after a streak of questions", () => {
+    const g = planGoal({ ...base, pacing: { ...pace(MAX_QUESTION_STREAK), politeExit: true } });
+    expect(g.askMode).toBe("free");
+    expect(g.instruction).toContain("לא מטריח");
+  });
+  it("a feelings question is asked at most once a call", () => {
+    expect(pacingFor("deepen", { ...pace(0), feelingsAsked: true }).note).toContain("כבר שאלת בשיחה הזאת איך האדם מרגיש");
+  });
+  it("the first support turn is presence, no question", () => {
+    const safety = { level: 1 as const, ruleLevel: 1 as const, llmLevel: 1 as const, source: "rules" as const, reasons: [], categories: ["low_mood" as const] };
+    const first = planGoal({ ...base, state: "SUPPORT", previousState: "OPEN_CONVERSATION", safety, pacing: pace(0) });
+    expect(first.askMode).toBe("none");
+    expect(first.instruction).toContain("הכרה ונוכחות בלבד");
+    const later = planGoal({ ...base, state: "SUPPORT", previousState: "SUPPORT", safety, pacing: pace(0) });
+    expect(later.askMode).not.toBe("none");
+  });
+  it("lead never asks open tell-me questions", () => {
+    expect(planGoal({ ...base, pacing: pace(0, false, 0, "low") }).instruction).toContain("בלי שאלות פתוחות");
+  });
+});

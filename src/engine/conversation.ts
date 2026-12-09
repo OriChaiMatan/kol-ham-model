@@ -19,6 +19,15 @@ import { areaToDiscover } from "./getting-to-know.js";
 import { normalizeHebrew } from "../safety/rules.js";
 
 /** "I don't want to bother you": a goodbye out of politeness, not because the person wants to go. */
+/** A feelings question: asked at most once a call ("איך את מרגישה", "איך זה בשבילך", "איך הרגשת"). */
+const FEELINGS_QUESTION = /איך (את|אתה) מרגיש|איך הרגשת|איך זה (בשבילך|מרגיש)|מה את(ה)? מרגיש/;
+
+/** Morning, noon, afternoon, evening or night in Israel, for greetings and goodbyes that fit the hour. */
+function partOfDay(d: Date): string {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(d)) % 24;
+  return h < 5 ? "לילה" : h < 12 ? "בוקר" : h < 15 ? "צהריים" : h < 18 ? "אחר הצהריים" : h < 22 ? "ערב" : "לילה";
+}
+
 const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול/;
 
 export interface EngineConfig {
@@ -541,6 +550,7 @@ export class ConversationEngine {
       initiative: measureInitiative(personTurns, pastAvgChars),
       askedAgent: route?.intent === "question_to_agent",
       politeExit: this.politeExitNow,
+      feelingsAsked: this.transcript.some((t) => t.speaker === "agent" && FEELINGS_QUESTION.test(t.text)),
     };
   }
 
@@ -551,6 +561,7 @@ export class ConversationEngine {
     if (asked.length) {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
+    notes.push(`עכשיו ${partOfDay(this.now())}. ברכות ופרידה שמתאימות לשעה.`);
     notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. קודם תגובה אמיתית למה שנאמר, ואז לכל היותר שאלה אחת.");
     notes.push(
       "אל תחזרי על ביטוי שכבר אמרת בשיחה הזאת (כמו \"אני כאן\", \"יש בזה הרבה אהבה\", \"אני רק מכונה\"). את השם של האדם אל תאמרי בכל תור, רק פעם בכמה תורות. כשהאדם ממזער (\"זה לא משנה\", \"אני בסדר\"), אל תסתרי אותו: שקפי את מה שמתחת. אל תניחי פרטים שלא נאמרו.",

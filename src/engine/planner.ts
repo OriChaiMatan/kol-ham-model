@@ -56,6 +56,8 @@ export interface Pacing {
   askedAgent: boolean;
   /** The person tries to end only out of politeness ("לא רוצה להטריח"), for the first time this call. */
   politeExit?: boolean;
+  /** Noa already asked a feelings question this call ("איך את מרגישה", "איך זה בשבילך"). */
+  feelingsAsked?: boolean;
 }
 
 export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
@@ -83,9 +85,9 @@ export function roleFor(kind: Goal["kind"], p: Pacing): ConversationRole | null 
 
 const ROLE_NOTES: Record<ConversationRole, string> = {
   lead:
-    "תפקיד: את מחזיקה את השיחה, והאדם מתקשה למצוא מה להגיד (תשובות קצרות, \"מה אני אגיד לך\"). אל תחכי לו ואל תסתפקי בשיקוף. תגובה קצרה, ואז שאלה קלה ומוחשית שנעים לענות עליה (בחירה בין שניים, משהו שהוא אוהב, משהו מהיום שלו), או הצעה משלך: שיר ישן, חידה, סיפור קצר על פעם, עידוד או עצה טובה. לא מזג אוויר, לא פתגמים, ולא דימויים של מוות או אובדן.",
+    "תפקיד: את מחזיקה את השיחה, והאדם מתקשה למצוא מה להגיד (תשובות קצרות, \"מה אני אגיד לך\"). אל תחכי לו ואל תסתפקי בשיקוף. תגובה קצרה, ואז שאלה קלה ומוחשית שנעים לענות עליה (בחירה בין שניים, משהו שהוא אוהב, משהו מהיום שלו), או הצעה משלך: שיר ישן, חידה, סיפור קצר על פעם, עידוד או עצה טובה. בלי שאלות פתוחות כמו \"ספר/י לי על...\" או \"מה מחכה לך היום\": אין לו מה לענות עליהן. לא מזג אוויר, לא פתגמים, ולא דימויים של מוות או אובדן.",
   follow:
-    "תפקיד: האדם באמצע לספר ונהנה מזה. תני לו להוביל: תגובה חמה שמראה ששמעת, ואם שואלים, שאלה שמזמינה לשמוע עוד מהסיפור שלו (\"ומה קרה אז?\", \"איך הרגשת?\"). לא להחליף נושא ולא לקטוע.",
+    "תפקיד: האדם באמצע לספר ונהנה מזה. תני לו להוביל: תגובה חמה שמראה ששמעת, ואם שואלים, שאלה שמזמינה לשמוע עוד מהסיפור שלו (\"ומה קרה אז?\", \"איך זה היה אצלכם?\"). לא להחליף נושא ולא לקטוע.",
   blend:
     "תפקיד: את מחזיקה את השיחה בסקרנות חמה. תגובה אמיתית למה שנאמר, ואז שאלה פתוחה אחת על העולם שלו: אנשים, רגעים, תחושות, מה שעושה לו טוב. אם מתאים יותר, עידוד או עצה טובה במקום שאלה.",
 };
@@ -109,6 +111,13 @@ export function pacingFor(
   if (p.askedAgent && KINDS_WITH_A_ROLE.has(kind)) notes.push(ASKED_NOTE);
   if (role) notes.push(ROLE_NOTES[role]);
 
+  if (p.politeExit) {
+    // The polite goodbye must get its one offer, even right after a streak of questions (trial 2, ציון).
+    return { askMode: "free", role, note: notes.join("\n") };
+  }
+  if (p.feelingsAsked && kind !== "support_alert") {
+    notes.push("כבר שאלת בשיחה הזאת איך האדם מרגיש. אל תשאלי שוב \"איך את/ה מרגיש/ה\" או \"איך זה בשבילך\": העדיפי הזמנה לזיכרון או לסיפור (\"איך היה נראה יום כזה אצלכם?\").");
+  }
   if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
     notes.push("קצב: שאלת כמה תורות ברצף. הפעם תני משהו במקום לשאול: תגובה חמה, עידוד, עצה טובה, משהו קטן ומעניין, או זיכרון טוב ממה שסיפר. בלי שאלה.");
     return { askMode: "none", role, note: notes.join("\n") };
@@ -154,6 +163,11 @@ export function planGoal(p: PlanInput): Goal {
     : baseGoal(p);
   if (goal.scripted) return goal;
   const { askMode, role, note } = pacingFor(goal.kind, pacing, p.discover ?? null);
+  // The turn right after something painful is shared: acknowledgment and presence, no question (trial 2, חנה).
+  if (goal.kind === "support" && p.previousState !== "SUPPORT") {
+    const presence = "זה התור הראשון אחרי שהאדם שיתף משהו כואב: הכרה ונוכחות בלבד, בלי שאלה. משפט או שניים.";
+    return { ...goal, askMode: "none", role, instruction: [goal.instruction, note, presence].filter(Boolean).join("\n") };
+  }
   return { ...goal, askMode, role, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
 }
 
@@ -191,7 +205,7 @@ function baseGoal(p: PlanInput): Goal {
         : `סיימי את השיחה בחום.`;
     return {
       kind: "close",
-      instruction: `${why} אם עלה בשיחה אירוע שמח או ניטרלי שכדאי לשאול עליו בפעם הבאה (ביקור, תחביב), אפשר לומר שתשאלי עליו. אם האדם שיתף דאגה או רגע רגשי (נכד שלא התקשר, יום קשה), אפשר מילה קצרה וחמה שמראה שזכרת, בלי לחפור. לא להזכיר בפרידה נושאים רפואיים, עצות או דברים שנמחקו. לא לתקן דברים שנאמרו קודם. עד 2 משפטים, בלי שאלות.`,
+      instruction: `${why} אם עלה בשיחה אירוע שמח או ניטרלי שכדאי לשאול עליו בפעם הבאה (ביקור, תחביב), אפשר לומר שתשאלי עליו. אם האדם שיתף דאגה או רגע רגשי (נכד שלא התקשר, יום קשה), אפשר מילה קצרה וחמה שמראה שזכרת, בלי לחפור. אם האדם נשמע בודד או עצוב בשיחה, משפט המשך עדין ("אשמח לדבר איתך שוב בקרוב"). ברכה שמתאימה לשעה. לא להזכיר בפרידה נושאים רפואיים, עצות או דברים שנמחקו. לא לתקן דברים שנאמרו קודם. עד 2 משפטים, בלי שאלות.`,
     };
   }
 
@@ -240,7 +254,7 @@ function baseGoal(p: PlanInput): Goal {
     // Level 2+ was handled above; this is level 1, or a calm-down turn still in SUPPORT.
     return {
       kind: "support",
-      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. אפשר שאלה עדינה אחת על התחושה, או מילה מחזקת. בלי לאבחן, בלי עצות רפואיות ובלי להקטין את התחושה.`,
+      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. אפשר מילה מחזקת, או הזמנה עדינה לספר עוד. אם זה אזכור חולף של כאב בתוך סיפור שמח, הכרה קצרה וחזרה לסיפור. בלי לאבחן, בלי עצות רפואיות ובלי להקטין את התחושה.`,
     };
   }
 
@@ -251,7 +265,10 @@ function baseGoal(p: PlanInput): Goal {
         instruction: `הגיבי למה שנאמר, ואז שאלי שאלת המשך אחת משיחה קודמת, בניסוח טבעי: "${p.pendingFollowUps[0]}"`,
       };
     }
-    return { kind: "check_in", instruction: `הגיבי למה שנאמר, ושאלי מה שלומו/ה היום ואיך עבר היום או סוף השבוע.` };
+    return {
+      kind: "check_in",
+      instruction: `הגיבי למה שנאמר. אם ${name} כבר סיפר/ה משהו (מאיפה חזר/ה, מה עשה/תה), התעניני בזה. אחרת, שאלה טבעית על היום (איך עבר הבוקר, מה עשה/תה). לא הנוסחה "איך את/ה מרגיש/ה היום".`,
+    };
   }
 
   if (p.state === "DEEPENING") {
