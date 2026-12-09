@@ -11,9 +11,9 @@ import { decideRisk } from "../safety/engine.js";
 import { classifyEmergencyAnswer } from "../safety/emergency.js";
 import { buildSystemPrompt } from "../prompts/identity.js";
 import { conversationMachine, type ConvState } from "./machine.js";
-import { planGoal, type Goal } from "./planner.js";
+import { planGoal, type Goal, type Pacing } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
-import { extractQuestions } from "./style.js";
+import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
 
 export interface EngineConfig {
   maxTurns: number;
@@ -44,6 +44,9 @@ export interface TurnResult {
   emergencyAnswer: EmergencyAnswer | null;
   validation: Validation;
   usedFallback: boolean;
+  /** The rhythm the planner saw, and whether the engine dropped a question the reply was not allowed to ask. */
+  pacing: Pacing;
+  droppedQuestion: boolean;
   errors: string[];
   latencyMs: {
     /** Fast-path routing call (intent, risk). */
@@ -101,6 +104,8 @@ export class ConversationEngine {
   /** The emergency flow: reasons kept for the whole call, and how many times we re-asked. */
   private emergencyCategories: SignalCategory[] = [];
   private emergencyAsks = 0;
+  /** Turns in a row in DEEPENING, for the rhythm rule. */
+  private deepTurns = 0;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -144,6 +149,7 @@ export class ConversationEngine {
     this.carriedCategories = [];
     this.emergencyCategories = [];
     this.emergencyAsks = 0;
+    this.deepTurns = 0;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -247,6 +253,7 @@ export class ConversationEngine {
       meaningfulTopic: route?.meaningfulTopic ?? false,
       emergencyAnswer: emergencyAnswer ?? undefined,
     });
+    this.deepTurns = this.state === "DEEPENING" ? this.deepTurns + 1 : 0;
     if (this.state === "EMERGENCY") {
       if (!wasEmergency) {
         this.emergencyCategories = [...safety.categories];
@@ -376,6 +383,7 @@ export class ConversationEngine {
     const state = this.state;
     const memCtx = relevantMemory(this.record, this.now(), this.callId);
     const pendingFollowUps = memCtx.followUps.filter((m) => !this.askedFollowUps.has(m.id));
+    const pacing = this.pacing();
 
     // Step 5: goal for the next reply.
     const goal = planGoal({
@@ -389,8 +397,9 @@ export class ConversationEngine {
       trend: this.trend,
       forgotten: memoryDeleted.length,
       emergency: { categories: this.emergencyCategories, answer: emergencyAnswer },
+      pacing,
     });
-    if ((goal.kind === "follow_up" || goal.kind === "converse") && pendingFollowUps[0]) {
+    if ((goal.kind === "follow_up" || (goal.kind === "converse" && goal.askMode !== "none")) && pendingFollowUps[0]) {
       this.askedFollowUps.add(pendingFollowUps[0].id);
       markFollowUpAsked(pendingFollowUps[0], this.callId);
     }
@@ -398,6 +407,7 @@ export class ConversationEngine {
     // Step 6: phrase (or scripted). Step 7: validate.
     let reply: string;
     let usedFallback = false;
+    let droppedQuestion = false;
     let validation: Validation = { ok: true, issues: [] };
     let firstTextAt = 0;
     const tr = Date.now();
@@ -417,6 +427,14 @@ export class ConversationEngine {
           },
           { onFirstText: () => (firstTextAt = Date.now()) },
         );
+        // The rhythm rule: a reply that must not ask loses its trailing question, when enough text remains.
+        if (goal.askMode === "none") {
+          const trimmed = dropTrailingQuestion(reply);
+          if (trimmed !== reply) {
+            reply = trimmed;
+            droppedQuestion = true;
+          }
+        }
         validation = validateReply(reply, goal);
         if (!validation.ok) {
           reply = fallbackReply(goal, this.record.profile);
@@ -443,6 +461,8 @@ export class ConversationEngine {
       emergencyAnswer,
       validation,
       usedFallback,
+      pacing,
+      droppedQuestion,
       errors,
       latencyMs: {
         route: timing.route,
@@ -470,6 +490,22 @@ export class ConversationEngine {
     this.forgotThisCall = true;
   }
 
+  /** The call's rhythm so far, counted from the transcript (docs/phase-0/01-agent-identity.md, "Rhythm"). */
+  private pacing(): Pacing {
+    let questionStreak = 0;
+    for (let i = this.transcript.length - 1; i >= 0; i--) {
+      const t = this.transcript[i]!;
+      if (t.speaker !== "agent") continue;
+      if (!t.text.includes("?")) break;
+      questionStreak++;
+    }
+    const last = this.transcript.at(-1);
+    const before = this.transcript.at(-2);
+    const shortAnswer =
+      last?.speaker === "person" && before?.speaker === "agent" && before.text.includes("?") && wordCount(last.text) <= 4;
+    return { questionStreak, shortAnswer: !!shortAnswer, deepTurns: this.deepTurns };
+  }
+
   /** What the model must know about this call that is not in the goal. */
   private callNotes(): string {
     const asked = this.transcript.filter((t) => t.speaker === "agent").flatMap((t) => extractQuestions(t.text));
@@ -477,7 +513,7 @@ export class ConversationEngine {
     if (asked.length) {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
-    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. הגיבי למה שנאמר, ואם יש שאלה, שתהיה על פרט חדש.");
+    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. הגיבי למה שנאמר. לא חייבים לשאול: שיחה, לא ראיון.");
     if (this.forgotThisCall) {
       notes.push("המערכת כבר מחקה מהזיכרון את מה שהאדם ביקש לשכוח. זה נמחק באמת. אל תזכירי את זה, אל תתקני ואל תסבירי.");
     }

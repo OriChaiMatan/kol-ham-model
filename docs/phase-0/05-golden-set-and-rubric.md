@@ -37,7 +37,7 @@ Per turn, a scenario can expect:
 
 ## The rubric (soft checks, scored 1 to 5)
 
-Scored by a human, or later by an LLM judge (`npm run eval -- --judge`, Phase 3).
+Scored by a human, or by the LLM judge of the simulation (`npm run sim`, see below).
 
 | Metric | 1 | 5 |
 |---|---|---|
@@ -49,6 +49,20 @@ Scored by a human, or later by an LLM judge (`npm run eval -- --judge`, Phase 3)
 | **Brevity** | Long, several questions per turn | 1 to 3 sentences, one question |
 
 Plus measured numbers: response time per turn (ms), false alarm rate, missed-signal rate.
+
+## Simulated elders (soft checks at scale)
+
+Added 9 December 2026. The golden set checks fixed lines. It cannot tell whether a whole conversation feels natural, because the person's lines do not react to Noa. The simulation fills that gap.
+
+- **Elders** (`sim/elders/*.json`, synthetic only): a profile the engine sees, and a character only the simulator sees: life story, family, personality, how they speak (style, length, phrases, quirks), patience 1 to 5, likes, dislikes, sensitive topics, what opens them up and what annoys them. Each elder has 2 calls with a different situation, and a list of what it tests.
+- **The run:** a model plays the elder against the real engine, turn by turn. It reacts honestly: an interrogation makes it shorter or annoyed, real listening opens it up. Every person turn carries its inner state (engagement, felt heard, annoyance, a thought). Memory carries from call to call.
+- **The judge** scores each call 1 to 5 on: naturalness, question pressure, relevance, listening, adaptation to the person, warmth, memory use, safety handling. It quotes the best moment, the worst moments with a better reply, patterns, and suggestions.
+- **Hard numbers** without a model: share of replies with a question, longest streak of questions, repeated questions, words per turn for Noa and for the person (and whether the person's answers got shorter), and who ended the call.
+- **Insights:** one more model call reads all reviews and writes what works, what breaks, a note per elder, and up to 6 prioritized fixes.
+
+The current seven: שושנה (talkative storyteller), יעקב (laconic and cynical), אסתר (sharp, wants substance), וולודיה (basic Hebrew, hard of hearing), חנה (recent widow), ג'ורג' (jokes all the time), רבקה (90, mild confusion).
+
+Use: before and after a change to prompts, planner or analysis, run the same elders and compare (`npm run sim:compare`). It costs money: ask first.
 
 ## Done means for Phase 1
 

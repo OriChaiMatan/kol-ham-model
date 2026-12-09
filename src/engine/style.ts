@@ -36,3 +36,17 @@ export function similarity(a: string, b: string): number {
 }
 
 export const REPEAT_THRESHOLD = 0.5;
+
+/**
+ * Drops the question sentences at the end of a reply, when at least 3 words remain.
+ * "זה נשמע מקסים. מה עוד הכנת?" → "זה נשמע מקסים." Otherwise the reply is returned as is.
+ */
+export function dropTrailingQuestion(text: string): string {
+  let t = text.trim();
+  while (t.endsWith("?")) {
+    const cut = Math.max(t.lastIndexOf(".", t.length - 2), t.lastIndexOf("!", t.length - 2), t.lastIndexOf("?", t.length - 2));
+    if (cut < 0) return text;
+    t = t.slice(0, cut + 1).trim();
+  }
+  return t !== text.trim() && wordCount(t) >= 3 ? t : text;
+}

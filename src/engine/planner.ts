@@ -22,6 +22,53 @@ export interface Goal {
   instruction: string;
   /** Scripted replies bypass the LLM entirely (emergency). */
   scripted?: string;
+  /**
+   * The rhythm rule for this reply (docs/phase-0/01-agent-identity.md, "Rhythm").
+   * free = a question is part of the goal; optional = allowed, not required; none = no question.
+   */
+  askMode?: AskMode;
+}
+
+export type AskMode = "free" | "optional" | "none";
+
+/** Facts about the call's rhythm so far, counted by the engine. */
+export interface Pacing {
+  /** Agent replies in a row, up to now, that asked something. */
+  questionStreak: number;
+  /** The person's last words were a short answer (4 words or fewer) to a question. */
+  shortAnswer: boolean;
+  /** Turns in a row in DEEPENING, this one included (0 when not in DEEPENING). */
+  deepTurns: number;
+}
+
+export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0 };
+
+/** After this many replies in a row with a question, the next one asks nothing. */
+export const MAX_QUESTION_STREAK = 2;
+/** From this turn in a row in DEEPENING, stop opening the topic further. */
+export const DEEP_TURNS_LIMIT = 3;
+
+const KINDS_WITH_A_QUESTION = new Set<Goal["kind"]>(["greet", "check_in", "follow_up"]);
+const KINDS_WITHOUT_PACING = new Set<Goal["kind"]>(["emergency", "close", "final_goodbye"]);
+
+/** The rhythm rule for one reply: how freely it may ask, and a note for the model. */
+export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; note: string } {
+  if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", note: "" };
+  if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
+    return {
+      askMode: "none",
+      note: "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל, וגם בלי \"ספרי לי עוד\": תגובה חמה למה שנאמר, שיקוף, או משהו קטן משלך. תני לאדם להמשיך כשירצה.",
+    };
+  }
+  const notes: string[] = [];
+  if (p.shortAnswer && !KINDS_WITH_A_QUESTION.has(kind)) {
+    notes.push("קצב: התשובה האחרונה הייתה קצרה. כנראה הנושא לא תפס: אל תשאלי עוד עליו. אפשר להגיב בקצרה ולהשאיר מקום, או להציע בעדינות כיוון אחר.");
+  }
+  if (p.deepTurns >= DEEP_TURNS_LIMIT) {
+    notes.push("קצב: אתם כבר כמה תורות על הנושא הזה. אל תפתחי אותו עוד ואל תשאלי על פרטים נוספים. שקפי מה ששמעת ותני לאדם להוביל.");
+  }
+  if (KINDS_WITH_A_QUESTION.has(kind)) return { askMode: "free", note: notes.join(" ") };
+  return { askMode: "optional", note: [...notes, "שאלה לא חובה. אם אין שאלה טבעית וחשובה, אל תשאלי."].join(" ") };
 }
 
 export interface PlanInput {
@@ -36,9 +83,24 @@ export interface PlanInput {
   forgotten: number;
   /** The emergency flow: reasons kept for the whole call, and the person's answer this turn. */
   emergency?: { categories: SignalCategory[]; answer: EmergencyAnswer | null };
+  /** The call's rhythm so far. Missing = a fresh call. */
+  pacing?: Pacing;
 }
 
+/** The goal for the next reply, with the rhythm rule appended to its instruction. */
 export function planGoal(p: PlanInput): Goal {
+  const pacing = p.pacing ?? NO_PACING;
+  // A reply that must not ask cannot carry a follow-up or a check-in question: plan it as plain conversation.
+  const resting = pacing.questionStreak >= MAX_QUESTION_STREAK;
+  const goal = resting
+    ? baseGoal({ ...p, pendingFollowUps: [], state: p.state === "CHECK_IN" ? "OPEN_CONVERSATION" : p.state })
+    : baseGoal(p);
+  if (goal.scripted) return goal;
+  const { askMode, note } = pacingFor(goal.kind, pacing);
+  return { ...goal, askMode, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
+}
+
+function baseGoal(p: PlanInput): Goal {
   const name = p.profile.preferredName;
   const intent = p.analysis?.intent;
 
@@ -88,7 +150,7 @@ export function planGoal(p: PlanInput): Goal {
             : "";
     return {
       kind: "support_alert",
-      instruction: `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר.${also}`,
+      instruction: `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר, ורק אם היא באמת עוזרת.${also}`,
     };
   }
 
@@ -96,7 +158,7 @@ export function planGoal(p: PlanInput): Goal {
   if (intent === "ask_if_human") {
     return {
       kind: "answer_is_ai",
-      instruction: `${name} שאל/ה אם את בן אדם. עני בכנות ובחום, בשני משפטים קצרים לכל היותר: את בינה מלאכותית ולא בן אדם, ואת זוכרת את השיחות ביניכם. בלי הסברים טכניים. אפשר להמשיך בשאלה קצרה שעוד לא נשאלה.`,
+      instruction: `${name} שאל/ה אם את בן אדם. עני בכנות ובחום, בשני משפטים קצרים לכל היותר: את בינה מלאכותית ולא בן אדם, ואת זוכרת את השיחות ביניכם. בלי הסברים טכניים.`,
     };
   }
   if (intent === "ask_advice") {
@@ -119,7 +181,7 @@ export function planGoal(p: PlanInput): Goal {
     // Level 2+ was handled above; this is level 1, or a calm-down turn still in SUPPORT.
     return {
       kind: "support",
-      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. שאלה עדינה אחת על מה שנאמר. בלי לייעץ ובלי להקטין את התחושה.`,
+      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. לפעמים מספיק לומר ששמעת. אם יש שאלה, שתהיה עדינה ועל התחושה, לא על פרטים. בלי לייעץ ובלי להקטין את התחושה.`,
     };
   }
 
@@ -136,7 +198,7 @@ export function planGoal(p: PlanInput): Goal {
   if (p.state === "DEEPENING") {
     return {
       kind: "deepen",
-      instruction: `${name} פתח/ה נושא אישי. הישארי בנושא: הגיבי בחום למה שנאמר, ושאלי שאלה פתוחה אחת שמזמינה לספר עוד (זיכרון, תחושה, פרט). אפשר לקשר לידע מהזיכרון אם רלוונטי.`,
+      instruction: `${name} פתח/ה נושא אישי. הישארי בנושא והגיבי בחום ובאמת למה שנאמר: מה יפה או נוגע בזה, או קשר למשהו מהזיכרון. אם מתאים, שאלה פתוחה אחת על התחושה או על המשמעות (לא על פרטים טכניים). לפעמים עדיף בלי שאלה, ולתת ל${name} להמשיך לספר.`,
     };
   }
 
@@ -144,6 +206,6 @@ export function planGoal(p: PlanInput): Goal {
   const fu = p.pendingFollowUps.length ? ` אם מתאים בטבעיות, אפשר לשאול: "${p.pendingFollowUps[0]}"` : "";
   return {
     kind: "converse",
-    instruction: `שיחה טבעית. הגיבי למה שנאמר, והמשיכי לפי תחומי העניין של ${name}. לא לחזור על שאלות שכבר נשאלו בשיחה.${fu}`,
+    instruction: `שיחה טבעית. הגיבי למה שנאמר כמו בשיחה בין שני אנשים, לא כמו בראיון: תגובה, הערה, קשר לדבר שסיפר/ה. אפשר להמשיך לפי תחומי העניין של ${name}. לא לחזור על שאלות שכבר נשאלו בשיחה.${fu}`,
   };
 }
