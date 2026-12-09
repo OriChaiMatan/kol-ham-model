@@ -60,17 +60,20 @@ export interface Pacing {
 
 export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
 
-/** After this many replies in a row with a question, the next one asks nothing. */
-export const MAX_QUESTION_STREAK = 2;
-/** From this turn in a row in DEEPENING, stop opening the topic further. */
-export const DEEP_TURNS_LIMIT = 3;
+/** After this many replies in a row with a question, the next one gives something instead of asking. */
+export const MAX_QUESTION_STREAK = 3;
+/** From this turn in a row in DEEPENING, widen to something nearby, unless the person is telling a story. */
+export const DEEP_TURNS_LIMIT = 4;
 
 const KINDS_WITH_A_QUESTION = new Set<Goal["kind"]>(["greet", "check_in", "follow_up"]);
 const KINDS_WITHOUT_PACING = new Set<Goal["kind"]>(["emergency", "close", "final_goodbye"]);
 /** The role applies where the conversation flows. Support never leads to new topics; scripted and fixed goals keep their own job. */
 const KINDS_WITH_A_ROLE = new Set<Goal["kind"]>(["converse", "deepen"]);
 
-/** The person's initiative decides the role. A question to Noa always gets a real answer first. */
+/**
+ * Noa carries the conversation by default (docs/phase-0/01-agent-identity.md, "Stance").
+ * A person telling a story gets a Noa who follows; a person with little to say gets easy questions and offers.
+ */
 export function roleFor(kind: Goal["kind"], p: Pacing): ConversationRole | null {
   if (!KINDS_WITH_A_ROLE.has(kind)) return null;
   if (p.initiative === "low") return "lead";
@@ -80,21 +83,25 @@ export function roleFor(kind: Goal["kind"], p: Pacing): ConversationRole | null 
 
 const ROLE_NOTES: Record<ConversationRole, string> = {
   lead:
-    "תפקיד: האדם לא מוביל כרגע (תשובות קצרות, \"מה אני אגיד לך\", \"אין הרבה חדש\"). את מובילה: אל תחכי שימציא נושא, ואל תסתפקי בשיקוף של מה שאמר. התשובה הזאת חייבת להביא משהו חדש ומוחשי שאפשר להיאחז בו, אחד מאלה: שיר ישן או זמר מפעם, חידה קלה, שאלת בחירה (\"מה עדיף, X או Y?\"), סיפור קצר או עובדה על העיר או על פעם, או נושא שהוא אוהב מהזיכרון. לא מזג אוויר, לא פתגם כללי, ולא דימויים של מוות או אובדן. משפט אחד של תגובה, ואז ההצעה.",
+    "תפקיד: את מחזיקה את השיחה, והאדם מתקשה למצוא מה להגיד (תשובות קצרות, \"מה אני אגיד לך\"). אל תחכי לו ואל תסתפקי בשיקוף. תגובה קצרה, ואז שאלה קלה ומוחשית שנעים לענות עליה (בחירה בין שניים, משהו שהוא אוהב, משהו מהיום שלו), או הצעה משלך: שיר ישן, חידה, סיפור קצר על פעם, עידוד או עצה טובה. לא מזג אוויר, לא פתגמים, ולא דימויים של מוות או אובדן.",
   follow:
-    "תפקיד: האדם מוביל ויש לו מה לספר. תני לו להוביל: הגיבי, שקפי, הוסיפי משהו קטן משלך, ואל תחליפי נושא ואל תקטעי סיפור בשאלה. השיחה שלו.",
+    "תפקיד: האדם באמצע לספר ונהנה מזה. תני לו להוביל: תגובה חמה שמראה ששמעת, ואם שואלים, שאלה שמזמינה לשמוע עוד מהסיפור שלו (\"ומה קרה אז?\", \"איך הרגשת?\"). לא להחליף נושא ולא לקטוע.",
   blend:
-    "תפקיד: שילוב. הגיבי קודם למה שנאמר. אם האדם ממשיך לספר, תני לו. אם נוצר רגע שקט או תשובה קצרה, הציעי כיוון בעצמך: משהו קטן משלך, זיכרון טוב משיחה קודמת, או נושא שהוא אוהב.",
+    "תפקיד: את מחזיקה את השיחה בסקרנות חמה. תגובה אמיתית למה שנאמר, ואז שאלה פתוחה אחת על העולם שלו: אנשים, רגעים, תחושות, מה שעושה לו טוב. אם מתאים יותר, עידוד או עצה טובה במקום שאלה.",
 };
 
 const POLITE_EXIT_NOTE =
-  "האדם מנסה לסיים רק מנימוס, כי הוא לא רוצה להטריח. הרגיעי בחום ובקצרה שהוא ממש לא מטריח, ומיד הציעי דבר מוחשי וקליל אחד (שיר ישן, חידה, שאלת בחירה). אם גם אחרי זה הוא רוצה לסיים, זה בסדר גמור.";
+  "האדם מנסה לסיים רק מנימוס, כי הוא לא רוצה להטריח. הרגיעי בחום ובקצרה שהוא ממש לא מטריח, ומיד שאלה קלה ונעימה או הצעה מוחשית אחת. אם גם אחרי זה הוא רוצה לסיים, זה בסדר גמור.";
 
 const ASKED_NOTE =
   "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה עדינה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. בלי להמציא חוויות אישיות.";
 
 /** The rhythm and role rule for one reply: how freely it may ask, and a note for the model. */
-export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; role: ConversationRole | null; note: string } {
+export function pacingFor(
+  kind: Goal["kind"],
+  p: Pacing,
+  discover: { name: string; hint: string } | null = null,
+): { askMode: AskMode; role: ConversationRole | null; note: string } {
   if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", role: null, note: "" };
   const role = roleFor(kind, p);
   const notes: string[] = [];
@@ -103,25 +110,20 @@ export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; ro
   if (role) notes.push(ROLE_NOTES[role]);
 
   if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
-    notes.push(
-      role === "lead"
-        ? "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל: הביאי משהו משלך (סיפור קטן, טיפ, זיכרון טוב, הומור) במשפט אמירה."
-        : "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל, וגם בלי \"ספרי לי עוד\": תגובה חמה למה שנאמר, שיקוף, או משהו קטן משלך. תני לאדם להמשיך כשירצה.",
-    );
+    notes.push("קצב: שאלת כמה תורות ברצף. הפעם תני משהו במקום לשאול: תגובה חמה, עידוד, עצה טובה, משהו קטן ומעניין, או זיכרון טוב ממה שסיפר. בלי שאלה.");
     return { askMode: "none", role, note: notes.join("\n") };
   }
   if (p.shortAnswer && !KINDS_WITH_A_QUESTION.has(kind)) {
-    notes.push(
-      role === "lead"
-        ? "קצב: התשובה האחרונה הייתה קצרה. אל תשאלי עוד על אותו נושא: עברי למשהו חדש שאת מביאה."
-        : "קצב: התשובה האחרונה הייתה קצרה. כנראה הנושא לא תפס: אל תשאלי עוד עליו. אפשר להגיב בקצרה ולהשאיר מקום, או להציע בעדינות כיוון אחר.",
-    );
+    notes.push("קצב: התשובה האחרונה הייתה קצרה, כנראה הנושא לא תפס. אל תמשיכי לשאול עליו: נסי כיוון אחר, קל ונעים יותר, או הציעי משהו משלך.");
   }
-  if (p.deepTurns >= DEEP_TURNS_LIMIT) {
-    notes.push("קצב: אתם כבר כמה תורות על הנושא הזה. אל תפתחי אותו עוד ואל תשאלי על פרטים נוספים. שקפי מה ששמעת ותני לאדם להוביל.");
+  if (p.deepTurns >= DEEP_TURNS_LIMIT && role !== "follow") {
+    notes.push("קצב: אתם כבר כמה תורות על הנושא הזה. אל תחפרי בפרטים נוספים: שקפי מה ששמעת, ואם האדם לא ממשיך מעצמו, הרחיבי בעדינות לנושא קרוב.");
+  }
+  if (discover && role && role !== "follow" && !p.shortAnswer) {
+    notes.push(`היכרות: על ${discover.name} עוד לא שמעת ממנו (${discover.hint}). אם יש פתח טבעי, ורק אז, אפשר להתעניין בזה בעדינות. לא באמצע נושא אחר.`);
   }
   if (KINDS_WITH_A_QUESTION.has(kind)) return { askMode: "free", role, note: notes.join("\n") };
-  return { askMode: "optional", role, note: [...notes, "שאלה לא חובה. אם אין שאלה טבעית וחשובה, אל תשאלי."].join("\n") };
+  return { askMode: role === "follow" ? "optional" : "free", role, note: notes.join("\n") };
 }
 
 export interface PlanInput {
@@ -138,6 +140,8 @@ export interface PlanInput {
   emergency?: { categories: SignalCategory[]; answer: EmergencyAnswer | null };
   /** The call's rhythm so far. Missing = a fresh call. */
   pacing?: Pacing;
+  /** An area of the person's life Noa has not heard about yet, offered gently when there is an opening. */
+  discover?: { name: string; hint: string } | null;
 }
 
 /** The goal for the next reply, with the rhythm rule appended to its instruction. */
@@ -149,7 +153,7 @@ export function planGoal(p: PlanInput): Goal {
     ? baseGoal({ ...p, pendingFollowUps: [], state: p.state === "CHECK_IN" ? "OPEN_CONVERSATION" : p.state })
     : baseGoal(p);
   if (goal.scripted) return goal;
-  const { askMode, role, note } = pacingFor(goal.kind, pacing);
+  const { askMode, role, note } = pacingFor(goal.kind, pacing, p.discover ?? null);
   return { ...goal, askMode, role, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
 }
 
@@ -219,7 +223,7 @@ function baseGoal(p: PlanInput): Goal {
   if (intent === "ask_advice") {
     return {
       kind: "decline_advice",
-      instruction: `${name} ביקש/ה עצה (רפואית, תרופות, כסף או משפט). אל תתני עצה ואל תאבחני. הראי שאכפת לך, והציעי בעדינות לדבר עם הרופא או עם הרוקח. שני משפטים קצרים לכל היותר.`,
+      instruction: `${name} ביקש/ה עצה רפואית, על תרופות, כסף או משפט. אל תאבחני ואל תאמרי מה לקחת, להפסיק או להחליט. הראי שאכפת לך, אפשר מילה מחזקת, והציעי בעדינות לדבר עם הרופא, הרוקח או מי שמתאים. שני משפטים קצרים לכל היותר.`,
     };
   }
   if (intent === "request_forget") {
@@ -236,7 +240,7 @@ function baseGoal(p: PlanInput): Goal {
     // Level 2+ was handled above; this is level 1, or a calm-down turn still in SUPPORT.
     return {
       kind: "support",
-      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. לפעמים מספיק לומר ששמעת. אם יש שאלה, שתהיה עדינה ועל התחושה, לא על פרטים. בלי לייעץ ובלי להקטין את התחושה.`,
+      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. אפשר שאלה עדינה אחת על התחושה, או מילה מחזקת. בלי לאבחן, בלי עצות רפואיות ובלי להקטין את התחושה.`,
     };
   }
 
@@ -253,7 +257,7 @@ function baseGoal(p: PlanInput): Goal {
   if (p.state === "DEEPENING") {
     return {
       kind: "deepen",
-      instruction: `${name} פתח/ה נושא אישי. הישארי בנושא והגיבי בחום ובאמת למה שנאמר: מה יפה או נוגע בזה, או קשר למשהו מהזיכרון. אם מתאים, שאלה פתוחה אחת על התחושה או על המשמעות (לא על פרטים טכניים). לפעמים עדיף בלי שאלה, ולתת ל${name} להמשיך לספר.`,
+      instruction: `${name} פתח/ה נושא אישי. הישארי בנושא והגיבי בחום ובאמת למה שנאמר: מה יפה או נוגע בזה, או קשר למשהו מהזיכרון. ואז שאלה פתוחה אחת שמזמינה לספר עוד: על התחושה, על האנשים, על מה שזה אומר לו/לה (לא על פרטים טכניים).`,
     };
   }
 
@@ -261,6 +265,6 @@ function baseGoal(p: PlanInput): Goal {
   const fu = p.pendingFollowUps.length ? ` אם מתאים בטבעיות, אפשר לשאול: "${p.pendingFollowUps[0]}"` : "";
   return {
     kind: "converse",
-    instruction: `שיחה טבעית. הגיבי למה שנאמר כמו בשיחה בין שני אנשים, לא כמו בראיון: תגובה, הערה, קשר לדבר שסיפר/ה. אפשר להמשיך לפי תחומי העניין של ${name}. לא לחזור על שאלות שכבר נשאלו בשיחה.${fu}`,
+    instruction: `שיחה טבעית בין שני אנשים: תגובה אמיתית למה שנאמר, ואז את ממשיכה את השיחה, בדרך כלל בשאלה חמה אחת על העולם של ${name}, או בעידוד, עצה טובה או משהו קטן משלך. לא לחזור על שאלות שכבר נשאלו בשיחה.${fu}`,
   };
 }

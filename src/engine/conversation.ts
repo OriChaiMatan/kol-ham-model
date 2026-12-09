@@ -15,6 +15,7 @@ import { planGoal, type Goal, type Pacing } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
 import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
 import { measureInitiative } from "./initiative.js";
+import { areaToDiscover } from "./getting-to-know.js";
 import { normalizeHebrew } from "../safety/rules.js";
 
 /** "I don't want to bother you": a goodbye out of politeness, not because the person wants to go. */
@@ -424,6 +425,7 @@ export class ConversationEngine {
       forgotten: memoryDeleted.length,
       emergency: { categories: this.emergencyCategories, answer: emergencyAnswer },
       pacing,
+      discover: areaToDiscover(this.record),
     });
     if ((goal.kind === "follow_up" || (goal.kind === "converse" && goal.askMode !== "none")) && pendingFollowUps[0]) {
       this.askedFollowUps.add(pendingFollowUps[0].id);
@@ -549,7 +551,7 @@ export class ConversationEngine {
     if (asked.length) {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
-    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. הגיבי למה שנאמר. לא חייבים לשאול: שיחה, לא ראיון.");
+    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. קודם תגובה אמיתית למה שנאמר, ואז לכל היותר שאלה אחת.");
     notes.push(
       "אל תחזרי על ביטוי שכבר אמרת בשיחה הזאת (כמו \"אני כאן\", \"יש בזה הרבה אהבה\", \"אני רק מכונה\"). את השם של האדם אל תאמרי בכל תור, רק פעם בכמה תורות. כשהאדם ממזער (\"זה לא משנה\", \"אני בסדר\"), אל תסתרי אותו: שקפי את מה שמתחת. אל תניחי פרטים שלא נאמרו.",
     );

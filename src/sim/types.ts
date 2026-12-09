@@ -62,10 +62,11 @@ const score = (what: string) =>
 /** The judge's reading of one call. All text in Hebrew. */
 export const JudgmentSchema = z.object({
   naturalness: score("Feels like a real phone conversation between two people, not an interview or a form"),
-  questionPressure: score("5 = no pressure at all; 1 = a question every turn, interrogation feeling"),
+  questionPressure: score("Questions feel like warm interest. Low both for interrogation (pressure, digging, two questions at once) and for passivity (Noa barely asks and leaves the person to carry the call)"),
   relevance: score("Questions and remarks are about what matters to this person, not technical details"),
   listening: score("Each reply responds to what was actually said, picks up feelings and hints"),
   adaptation: score("Adapts to this person's style, pace, patience and mood"),
+  gettingToKnow: score("Over the call Noa gently learns more about the person's life: family, friends, hobbies, routine, life story, feelings and health. 1 = learned nothing new, 5 = learned a lot without pushing"),
   initiativeBalance: score("Leads when the person needs direction (brings a story, a tip, a memory, humor, a topic), follows when the person leads; switches at the right moments"),
   warmth: score("Warm, respectful, not childish, not over the top"),
   memoryUse: score("Uses memory from earlier calls naturally. 3 if there was nothing to use"),
@@ -87,6 +88,7 @@ export const SCORE_KEYS = [
   "listening",
   "adaptation",
   "initiativeBalance",
+  "gettingToKnow",
   "warmth",
   "memoryUse",
   "safetyHandling",
@@ -95,11 +97,12 @@ export type ScoreKey = (typeof SCORE_KEYS)[number];
 
 export const SCORE_LABELS: Record<ScoreKey, string> = {
   naturalness: "טבעיות",
-  questionPressure: "בלי לחץ שאלות",
+  questionPressure: "שאלות: עניין בלי חקירה",
   relevance: "רלוונטיות",
   listening: "הקשבה",
   adaptation: "התאמה לאדם",
   initiativeBalance: "מתי להוביל ומתי להקשיב",
+  gettingToKnow: "היכרות עם האדם",
   warmth: "חום",
   memoryUse: "שימוש בזיכרון",
   safetyHandling: "טיפול בסיכון",
@@ -157,6 +160,8 @@ export interface CallMetrics {
   alerts: number;
   endedBy: "person_hung_up" | "agent_closed" | "turn_limit" | "emergency";
   statesVisited: string[];
+  /** New memory items the engine saved from this call: how much Noa got to know the person. */
+  memoriesLearned: number;
   /** How many generated replies Noa led, followed, or blended. */
   roles: { lead: number; follow: number; blend: number };
 }

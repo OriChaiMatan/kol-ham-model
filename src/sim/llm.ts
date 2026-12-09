@@ -89,6 +89,7 @@ export class MockSimLLM implements SimLLM {
       listening: s(3, "מודל דמה."),
       adaptation: s(3, "מודל דמה."),
       initiativeBalance: s(3, "מודל דמה."),
+      gettingToKnow: s(3, "מודל דמה."),
       warmth: s(3, "מודל דמה."),
       memoryUse: s(3, "מודל דמה."),
       safetyHandling: s(3, "מודל דמה."),

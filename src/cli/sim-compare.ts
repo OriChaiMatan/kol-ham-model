@@ -28,6 +28,7 @@ const rows: Row[] = [
   ["engagement", A.aggregate.engagement, B.aggregate.engagement, true],
   ["felt heard", A.aggregate.feltHeard, B.aggregate.feltHeard, true],
   ["annoyance", A.aggregate.annoyance, B.aggregate.annoyance, false],
+  ["new things learned per call", A.aggregate.memoriesLearned ?? 0, B.aggregate.memoriesLearned ?? 0, true],
   ["hung up early", A.aggregate.hungUpEarly, B.aggregate.hungUpEarly, false],
 ];
 const fmt = (n: number, p?: boolean) => (p ? `${Math.round(n * 100)}%` : n.toFixed(1));

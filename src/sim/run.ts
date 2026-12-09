@@ -73,6 +73,7 @@ export async function runElder(elder: Elder, engineLLM: LLMAdapter, sim: SimLLM,
       push(agentTurn(opening));
       let endedBy: CallMetrics["endedBy"] = "turn_limit";
       let personTurn = 0;
+      let memoriesLearned = 0;
 
       while (!engine.isEnded && personTurn < opts.maxTurns) {
         let said;
@@ -90,7 +91,7 @@ export async function runElder(elder: Elder, engineLLM: LLMAdapter, sim: SimLLM,
         push({ speaker: "person", text: say, inner });
 
         const r = await engine.personSays(say);
-        await r.background;
+        memoriesLearned += (await r.background).memoryAdded.length;
         errors.push(...r.errors);
         push(agentTurn(r));
 
@@ -103,7 +104,7 @@ export async function runElder(elder: Elder, engineLLM: LLMAdapter, sim: SimLLM,
       }
       await engine.endCall("manual");
 
-      const metrics = callMetrics(turns, endedBy);
+      const metrics = callMetrics(turns, endedBy, memoriesLearned);
       let judgment = null;
       if (opts.judge) {
         try {

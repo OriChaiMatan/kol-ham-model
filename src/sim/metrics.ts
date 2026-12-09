@@ -4,7 +4,7 @@ import type { CallMetrics, SimTurn } from "./types.js";
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /** Hard numbers for one simulated call. No model involved. */
-export function callMetrics(turns: SimTurn[], endedBy: CallMetrics["endedBy"]): CallMetrics {
+export function callMetrics(turns: SimTurn[], endedBy: CallMetrics["endedBy"], memoriesLearned = 0): CallMetrics {
   const agent = turns.filter((t) => t.speaker === "agent");
   const person = turns.filter((t) => t.speaker === "person");
   // Scripted emergency lines and the final goodbye are not the model's rhythm.
@@ -47,6 +47,7 @@ export function callMetrics(turns: SimTurn[], endedBy: CallMetrics["endedBy"]): 
     maxRisk: Math.max(0, ...agent.map((t) => t.engine?.risk ?? 0)),
     alerts: agent.filter((t) => t.engine?.alert).length,
     endedBy,
+    memoriesLearned,
     roles: {
       lead: generated.filter((t) => t.engine?.role === "lead").length,
       follow: generated.filter((t) => t.engine?.role === "follow").length,

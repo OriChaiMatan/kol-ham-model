@@ -28,8 +28,15 @@ const base: PlanInput = {
 const pace = (questionStreak: number, shortAnswer = false, deepTurns = 0, initiative: Initiative = "mixed", askedAgent = false) => ({ questionStreak, shortAnswer, deepTurns, initiative, askedAgent });
 
 describe("rhythm (pacing)", () => {
-  it("a question is optional in open conversation", () => {
-    expect(planGoal({ ...base, pacing: pace(0) }).askMode).toBe("optional");
+  it("Noa carries open conversation with a question by default", () => {
+    const g = planGoal({ ...base, pacing: pace(0) });
+    expect(g.askMode).toBe("free");
+    expect(g.instruction).toContain("שאלה פתוחה אחת");
+  });
+  it("a person telling a story gets an optional question that invites more", () => {
+    const g = planGoal({ ...base, pacing: pace(0, false, 0, "high") });
+    expect(g.askMode).toBe("optional");
+    expect(g.instruction).toContain("ומה קרה אז");
   });
 
   it(`after ${MAX_QUESTION_STREAK} replies with a question, the next asks nothing`, () => {
@@ -39,7 +46,7 @@ describe("rhythm (pacing)", () => {
   });
 
   it("a resting turn drops the follow-up and the check-in question", () => {
-    const g = planGoal({ ...base, state: "CHECK_IN", pendingFollowUps: ["איך היה הביקור?"], pacing: pace(2) });
+    const g = planGoal({ ...base, state: "CHECK_IN", pendingFollowUps: ["איך היה הביקור?"], pacing: pace(MAX_QUESTION_STREAK) });
     expect(g.kind).toBe("converse");
     expect(g.askMode).toBe("none");
     expect(g.instruction).not.toContain("איך היה הביקור");
@@ -55,9 +62,16 @@ describe("rhythm (pacing)", () => {
     expect(pacingFor("converse", pace(1, true)).note).toContain("התשובה האחרונה הייתה קצרה");
   });
 
-  it("deep threads stop digging from the 3rd turn", () => {
-    expect(pacingFor("deepen", pace(0, false, 3)).note).toContain("אל תפתחי אותו עוד");
-    expect(pacingFor("deepen", pace(0, false, 2)).note).not.toContain("אל תפתחי אותו עוד");
+  it("deep threads widen from the 4th turn, unless the person is telling a story", () => {
+    expect(pacingFor("deepen", pace(0, false, 4)).note).toContain("אל תחפרי");
+    expect(pacingFor("deepen", pace(0, false, 3)).note).not.toContain("אל תחפרי");
+    expect(pacingFor("deepen", pace(0, false, 5, "high")).note).not.toContain("אל תחפרי");
+  });
+  it("offers one unknown area of life, gently, and not to a storyteller", () => {
+    const area = { name: "חברים ושכנים", hint: "חברים, שכנים" };
+    expect(pacingFor("converse", pace(0), area).note).toContain("היכרות: על חברים ושכנים");
+    expect(pacingFor("converse", pace(0, false, 0, "high"), area).note).not.toContain("היכרות");
+    expect(pacingFor("support", pace(0), area).note).not.toContain("היכרות");
   });
 
   it("emergency stays scripted, untouched by pacing", () => {
@@ -71,7 +85,7 @@ describe("role: lead or follow", () => {
   it("a person who does not lead gets a Noa who leads", () => {
     const g = planGoal({ ...base, pacing: pace(0, false, 0, "low") });
     expect(g.role).toBe("lead");
-    expect(g.instruction).toContain("את מובילה");
+    expect(g.instruction).toContain("שאלה קלה ומוחשית");
   });
   it("a person who leads gets a Noa who follows", () => {
     const g = planGoal({ ...base, state: "DEEPENING", pacing: pace(0, false, 0, "high") });
@@ -81,10 +95,10 @@ describe("role: lead or follow", () => {
   it("mixed initiative blends", () => {
     expect(planGoal({ ...base, pacing: pace(0) }).role).toBe("blend");
   });
-  it("leading while resting means bringing something, not asking", () => {
-    const g = planGoal({ ...base, pacing: pace(2, false, 0, "low") });
+  it("after a streak of questions, Noa gives something instead of asking", () => {
+    const g = planGoal({ ...base, pacing: pace(MAX_QUESTION_STREAK, false, 0, "low") });
     expect(g.askMode).toBe("none");
-    expect(g.instruction).toContain("הביאי משהו משלך");
+    expect(g.instruction).toContain("תני משהו במקום לשאול");
   });
   it("a question to Noa gets a real answer first", () => {
     expect(pacingFor("converse", pace(0, false, 0, "mixed", true)).note).toContain("עני באמת");
@@ -160,6 +174,7 @@ describe("simulation metrics", () => {
     expect(m.maxQuestionStreak).toBe(3);
     expect(m.personWordsTrend).toBeLessThan(0);
     expect(m.avgEngagement).toBeCloseTo(7 / 3);
+    expect(callMetrics([a("שלום?")], "turn_limit", 4).memoriesLearned).toBe(4);
   });
 });
 
@@ -178,5 +193,21 @@ describe("polite goodbye", () => {
     expect(first.goal.instruction).toContain("לא מטריח");
     const second = await engine.personSays("לא, באמת, אני צריכה ללכת, להתראות");
     expect(["CLOSING", "ENDED"]).toContain(second.state);
+  });
+});
+
+describe("getting to know", () => {
+  it("rotates through the areas Noa has not heard about, by call", async () => {
+    const { areaToDiscover, unknownAreas } = await import("../src/engine/getting-to-know.js");
+    const record = { profile, memories: [], calls: [] } as never;
+    expect(unknownAreas(record).length).toBe(7);
+    expect(areaToDiscover(record)?.id).toBe("family");
+    const known = {
+      profile,
+      calls: [{}],
+      memories: [{ status: "active", category: "family", text: "יש לה בת" }, { status: "active", category: "other", text: "נפגשת עם השכנה" }],
+    } as never;
+    expect(unknownAreas(known).map((a) => a.id)).not.toContain("family");
+    expect(unknownAreas(known).map((a) => a.id)).not.toContain("friends");
   });
 });

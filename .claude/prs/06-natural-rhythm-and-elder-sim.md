@@ -1,4 +1,4 @@
-# Spec 06: Natural rhythm, lead or follow, and simulated elders with an LLM judge
+# Spec 06: Noa carries the conversation with emotional intelligence, and simulated elders with an LLM judge
 
 - **PR:** not opened yet
 - **Branch:** `feat/natural-talk-and-elder-sim`
@@ -68,11 +68,24 @@ Simulation, per elder:
 4. Hard metrics per call, then the judge (with the card, the situation, the memory before the call, engine decisions and inner states in the transcript).
 5. After all elders: one insights call. Output in `sim-runs/<date>-<label>/`: `report.md`, `calls/*.md`, `results.json`.
 
+## Stance correction after the trial (9 December 2026)
+
+May's review of the trial transcripts: the rhythm and role changes swung too far. From "only questions" Noa went to "almost no questions", and the ball stayed with the elders. The intended stance: Noa carries the conversation with warm curiosity and good questions, gets to know the person over the relationship (family, friends, hobbies, routine, life story, feelings, health), gently and with tact; the person leads only if they are someone who does; emotional intelligence decides when to ask, when to give room, when to encourage or advise. Advice and encouragement are welcome when moral and socially accepted.
+
+What changed (on top of the sections above, which describe the mechanics that stayed):
+- `docs/phase-0/01-agent-identity.md`: one section, "Stance", replaces "Rhythm" and "Role". The never-list now forbids diagnosing and medication instructions, not advice in general.
+- `src/prompts/identity.ts`: Noa carries the call; a real reaction, then one warm question; emotional intelligence per person; advice and encouragement allowed within moral and social norms.
+- `src/engine/planner.ts`: questions expected in lead and blend (`askMode` free), optional in follow. Question streak 2 → 3, and the break turn gives something (encouragement, advice, a fact, a memory). Deep-thread limit 3 → 4, and never for a storyteller. Goal texts (converse, deepen, support, decline_advice) no longer discourage questions; decline_advice allows a supportive word.
+- `src/engine/getting-to-know.ts` (new): areas of life not yet in memory; one per call, rotating, offered "only if there is a natural opening".
+- Simulation: the judge's picture of a good call now names passivity as a failure equal to interrogation; `questionPressure` scores both; new score `gettingToKnow`; new metric `memoriesLearned` (memory items saved in the call), in the report and in `sim:compare`.
+
 ## Key decisions and why
 
 - **The rhythm is a system rule, not only a prompt line.** The principle of the repo: the system handles the process. A prompt alone kept asking, because each goal asked for a question.
 - **Drop the question instead of falling back.** A fallback reply is generic and worse than a good reply minus its last sentence. Under 3 remaining words, the reply is kept as is.
-- **Thresholds 2 and 3.** Two questions in a row already feels like an interview; three turns on one thread is where test calls started digging. Both are constants in `planner.ts`, to tune with the simulation.
+- **Thresholds 3 and 4** (first 2 and 3, raised after the trial). Questions are the default now, so the break comes later; a storyteller is never cut. Both are constants in `planner.ts`, to tune with the simulation.
+- **Getting to know is offered, not forced.** One area per call, rotating, only on a natural opening. The point is a relationship that deepens over calls, not a questionnaire.
+- **Advice allowed, medicine not.** May's call: advice and encouragement enrich the relationship. The line stays at diagnosis, medication and deciding money or legal matters, which can harm.
 - **The engine decides the role, from words per turn and passive phrases.** Cheap, testable, no extra model call on the fast path. Thresholds 3, 15, 22 are constants in `initiative.ts`, to tune with the simulation. The first answer is ignored because it answers "is this a good time?".
 - **No role in support, check-in, follow-up.** Support must not change the topic; the others have a fixed job.
 - **Elder inner state.** The judge and the metrics see how each line landed, not only the words. It is the simulator's view, not a real person's: use it as a signal, not as truth.
@@ -82,11 +95,11 @@ Simulation, per elder:
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 167 passing (143 before + 24 new)
+- Unit tests: 170 passing (143 before + 27 new)
 - Mock eval: 84/84
 - Mock simulation: 7 elders, 14 calls, report written; again with שושנה and ציון after the role change (שושנה got follow on every flowing turn). Plumbing only: the mock ignores rhythm and role
 - Real-model eval: not run (it costs money, waiting for a yes)
-- Real-model simulation: one trial on 3 elders before the last fixes (see above). Not re-run after them
+- Real-model simulation: one trial on 3 elders, before the post-trial fixes and the stance correction. Not re-run after them
 
 ## Known limits
 
@@ -103,3 +116,4 @@ Simulation, per elder:
 - Fixed scenario lines cannot catch a conversation that feels forced. A person who reacts to Noa can.
 - Length is a bad proxy for initiative: polite people fill many words with nothing. Read phrases first.
 - Hebrew in JS regex: never `\b`; use `(?=\s|$)`.
+- A correction can overshoot. "Too many questions" is fixed by better questions and timing, not by fewer questions. Read the transcripts with the owner before tuning further.
