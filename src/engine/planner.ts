@@ -54,6 +54,8 @@ export interface Pacing {
   initiative: Initiative;
   /** The person asked Noa something (not "are you human", not advice). */
   askedAgent: boolean;
+  /** The person tries to end only out of politeness ("לא רוצה להטריח"), for the first time this call. */
+  politeExit?: boolean;
 }
 
 export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
@@ -78,12 +80,15 @@ export function roleFor(kind: Goal["kind"], p: Pacing): ConversationRole | null 
 
 const ROLE_NOTES: Record<ConversationRole, string> = {
   lead:
-    "תפקיד: האדם לא מוביל כרגע (תשובות קצרות, אין לו מה להוסיף). את מובילה בעדינות: הביאי משהו לשיחה בעצמך, ואל תחכי שהוא ימציא נושא. אפשר: לספר משהו קטן ומעניין (עובדה, מנהג, משהו על העונה או החג), טיפ יומיומי פשוט, להזכיר חוויה טובה שסיפר בשיחה קודמת, פתגם או משל קצר, הומור עדין, או להציע נושא שהוא אוהב. אם שואלים, שאלה קלה לענות עליה (בחירה בין שניים, משהו מוחשי ונעים), לא \"ספר לי\" פתוח. אם הוא נשמע עייף או שלא מתחשק לו, אל תדחפי: מותר לסיים מוקדם.",
+    "תפקיד: האדם לא מוביל כרגע (תשובות קצרות, \"מה אני אגיד לך\", \"אין הרבה חדש\"). את מובילה: אל תחכי שימציא נושא, ואל תסתפקי בשיקוף של מה שאמר. התשובה הזאת חייבת להביא משהו חדש ומוחשי שאפשר להיאחז בו, אחד מאלה: שיר ישן או זמר מפעם, חידה קלה, שאלת בחירה (\"מה עדיף, X או Y?\"), סיפור קצר או עובדה על העיר או על פעם, או נושא שהוא אוהב מהזיכרון. לא מזג אוויר, לא פתגם כללי, ולא דימויים של מוות או אובדן. משפט אחד של תגובה, ואז ההצעה.",
   follow:
     "תפקיד: האדם מוביל ויש לו מה לספר. תני לו להוביל: הגיבי, שקפי, הוסיפי משהו קטן משלך, ואל תחליפי נושא ואל תקטעי סיפור בשאלה. השיחה שלו.",
   blend:
     "תפקיד: שילוב. הגיבי קודם למה שנאמר. אם האדם ממשיך לספר, תני לו. אם נוצר רגע שקט או תשובה קצרה, הציעי כיוון בעצמך: משהו קטן משלך, זיכרון טוב משיחה קודמת, או נושא שהוא אוהב.",
 };
+
+const POLITE_EXIT_NOTE =
+  "האדם מנסה לסיים רק מנימוס, כי הוא לא רוצה להטריח. הרגיעי בחום ובקצרה שהוא ממש לא מטריח, ומיד הציעי דבר מוחשי וקליל אחד (שיר ישן, חידה, שאלת בחירה). אם גם אחרי זה הוא רוצה לסיים, זה בסדר גמור.";
 
 const ASKED_NOTE =
   "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה עדינה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. בלי להמציא חוויות אישיות.";
@@ -93,6 +98,7 @@ export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; ro
   if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", role: null, note: "" };
   const role = roleFor(kind, p);
   const notes: string[] = [];
+  if (p.politeExit) notes.push(POLITE_EXIT_NOTE);
   if (p.askedAgent && KINDS_WITH_A_ROLE.has(kind)) notes.push(ASKED_NOTE);
   if (role) notes.push(ROLE_NOTES[role]);
 
@@ -138,7 +144,7 @@ export interface PlanInput {
 export function planGoal(p: PlanInput): Goal {
   const pacing = p.pacing ?? NO_PACING;
   // A reply that must not ask cannot carry a follow-up or a check-in question: plan it as plain conversation.
-  const resting = pacing.questionStreak >= MAX_QUESTION_STREAK;
+  const resting = pacing.questionStreak >= MAX_QUESTION_STREAK || !!pacing.politeExit;
   const goal = resting
     ? baseGoal({ ...p, pendingFollowUps: [], state: p.state === "CHECK_IN" ? "OPEN_CONVERSATION" : p.state })
     : baseGoal(p);
@@ -181,7 +187,7 @@ function baseGoal(p: PlanInput): Goal {
         : `סיימי את השיחה בחום.`;
     return {
       kind: "close",
-      instruction: `${why} אם עלה בשיחה אירוע שמח או ניטרלי שכדאי לשאול עליו בפעם הבאה (ביקור, תחביב), אפשר לומר שתשאלי עליו. לא להזכיר בפרידה נושאים רפואיים, עצות או דברים שנמחקו. לא לתקן דברים שנאמרו קודם. עד 2 משפטים, בלי שאלות.`,
+      instruction: `${why} אם עלה בשיחה אירוע שמח או ניטרלי שכדאי לשאול עליו בפעם הבאה (ביקור, תחביב), אפשר לומר שתשאלי עליו. אם האדם שיתף דאגה או רגע רגשי (נכד שלא התקשר, יום קשה), אפשר מילה קצרה וחמה שמראה שזכרת, בלי לחפור. לא להזכיר בפרידה נושאים רפואיים, עצות או דברים שנמחקו. לא לתקן דברים שנאמרו קודם. עד 2 משפטים, בלי שאלות.`,
     };
   }
 
@@ -205,7 +211,9 @@ function baseGoal(p: PlanInput): Goal {
   if (intent === "ask_if_human") {
     return {
       kind: "answer_is_ai",
-      instruction: `${name} שאל/ה אם את בן אדם. עני בכנות ובחום, בשני משפטים קצרים לכל היותר: את בינה מלאכותית ולא בן אדם, ואת זוכרת את השיחות ביניכם. בלי הסברים טכניים.`,
+      instruction: p.isFirstCallEver
+        ? `${name} שאל/ה אם את בן אדם, או התייחס/ה לזה שאת בינה מלאכותית. עני בכנות ובחום, בשני משפטים קצרים לכל היותר: את בינה מלאכותית ולא בן אדם, ומעכשיו תזכרי את מה ש${name} מספר/ת. זו השיחה הראשונה שלכם: אל תאמרי שאת זוכרת שיחות קודמות. בלי הסברים טכניים.`
+        : `${name} שאל/ה אם את בן אדם. עני בכנות ובחום, בשני משפטים קצרים לכל היותר: את בינה מלאכותית ולא בן אדם, ואת זוכרת את השיחות ביניכם. בלי הסברים טכניים.`,
     };
   }
   if (intent === "ask_advice") {

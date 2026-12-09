@@ -45,9 +45,21 @@ Rhythm, on every generated reply:
 3. If `askMode` is `none` and the reply still ends with a question, the engine drops it when at least 3 words remain.
 
 Role, on `converse` and `deepen` replies:
-1. `measureInitiative`: high when the average of the last 3 person turns is 15 words or more, or the last is 22 or more; low when 2 of them are passive ("לא יודע", "אין חדש", "מה עוד", 2 words or fewer) or the average is 3 words or fewer; else mixed.
+1. `readTurn` reads each person turn by its phrases first: passive (filler such as "מה אני אגיד לך", "אין הרבה חדש", "יום רגיל", "מה שאומרים" in up to 20 words; agreement such as "כן, נכון" in up to 10; 2 words or fewer; silence), active (12 words or more with no filler), else neutral. `measureInitiative` over the last 3 (the first answer ignored unless it is a story): low when 2 are passive, or the last is passive without two active turns before it; high when 2 are active or the last is 22 words or more; else mixed.
 2. Low → lead, high → follow, mixed → blend. The role note goes into the instruction; a question to Noa adds "answer with real content first".
 3. With the rhythm: leading while not allowed to ask means bringing something in a statement; a short answer while leading means moving to something new Noa brings.
+4. Leading must bring something concrete to hold on to: an old song, an easy riddle, a choice question, a short story about the city or the old days, a liked topic. Not weather, not a general proverb, no images of death or loss.
+5. A goodbye out of politeness ("לא רוצה להטריח") gets one reassurance and one light offer instead of CLOSING, once per call, never with risk or near the turn limit. The next goodbye ends the call.
+
+## First real-model trial (9 December 2026)
+
+`npm run sim -- --elders shoshana,tziyon,hana --calls 1 --turns 12`, before the fixes in this section. Overall 3.5/5: חנה 4.5, שושנה 4, ציון 2. Replies with a question 16%, no repeated questions. What broke, and the fix:
+- ציון's polite filler (8 to 18 words) read as mixed and even high, so Noa reflected instead of leading until he hung up "not to bother". Fix: phrase-based `readTurn` (above); his real lines are now a unit test and read low from his 2nd answer. Also found: `\b` does not work next to Hebrew letters in a JS regex (it is ASCII only).
+- Topics Noa brought were abstract (autumn, tea, a proverb about death). Fix: the lead note asks for something concrete, and bans death imagery.
+- On a first call Noa said "אני זוכרת את השיחות שלנו". Fix: `answer_is_ai` on a first call says she will remember from now on; the fallback no longer claims past calls.
+- Repeated phrases ("אני כאן", "יש בזה הרבה אהבה", "אני רק מכונה"), the name in every turn, contradicting "זה לא משנה". Fix: a call note.
+- The closing dropped the emotional moment (שושנה's grandson). Fix: the close goal allows a short warm mention.
+Not re-run yet after the fixes.
 
 Simulation, per elder:
 1. A temp store seeded with the elder's profile and memories. The engine never sees the character card.
@@ -70,11 +82,11 @@ Simulation, per elder:
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 163 passing (143 before + 20 new)
+- Unit tests: 167 passing (143 before + 24 new)
 - Mock eval: 84/84
 - Mock simulation: 7 elders, 14 calls, report written; again with שושנה and ציון after the role change (שושנה got follow on every flowing turn). Plumbing only: the mock ignores rhythm and role
 - Real-model eval: not run (it costs money, waiting for a yes)
-- Real-model simulation: not run (same)
+- Real-model simulation: one trial on 3 elders before the last fixes (see above). Not re-run after them
 
 ## Known limits
 
@@ -82,10 +94,12 @@ Simulation, per elder:
 - The mock reply ignores `askMode`, so the mock simulation shows long question streaks. Real behavior is measured only with the real model.
 - "ספרי לי עוד" is pressure too, but it has no question mark: the engine does not drop it. Only the prompt and the note cover it.
 - The judge and the elders are models: scores move between runs. Compare runs on the same elders, calls and turns, and look at the transcripts, not only at the numbers.
-- Initiative is words and phrases, not meaning: a short but warm answer can read as low. Watch for it in the simulation.
+- Initiative is phrases and length, not meaning: new filler phrases will slip through, and a short warm answer can read as low. Extend `PASSIVE` from the transcripts.
 - Eight elders, two calls each. No emergency in the simulation yet (the golden set covers it).
 
 ## Lessons
 
 - Read the goal instructions before blaming the model: "ask one question" in every goal produces an interviewer.
 - Fixed scenario lines cannot catch a conversation that feels forced. A person who reacts to Noa can.
+- Length is a bad proxy for initiative: polite people fill many words with nothing. Read phrases first.
+- Hebrew in JS regex: never `\b`; use `(?=\s|$)`.

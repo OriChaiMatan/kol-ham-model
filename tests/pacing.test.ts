@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { MAX_QUESTION_STREAK, pacingFor, planGoal, type Initiative, type PlanInput } from "../src/engine/planner.js";
-import { measureInitiative } from "../src/engine/initiative.js";
+import { measureInitiative, readTurn } from "../src/engine/initiative.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { PERSONAS_DIR } from "../src/config.js";
+import { ConversationEngine } from "../src/engine/conversation.js";
+import { MockAdapter } from "../src/llm/mock.js";
+import { JsonFileStore } from "../src/memory/store.js";
+import { MemoryAlertSink } from "../src/safety/engine.js";
 import { dropTrailingQuestion } from "../src/engine/style.js";
 import { callMetrics } from "../src/sim/metrics.js";
 import type { SimTurn } from "../src/sim/types.js";
@@ -88,14 +96,39 @@ describe("role: lead or follow", () => {
 });
 
 describe("measureInitiative", () => {
+  // ציון's real lines from the first simulated trial (9 December 2026): polite filler of 8 to 18 words.
+  const tziyon = [
+    "אה, שלום שלום. כן, כן, אפשר. בסדר, תודה.",
+    "בסדר, תודה. ברוך השם. אין הרבה חדש, ככה, יום רגיל.",
+    "כן, נכון, מה שאומרים. ככה זה בגיל שלי, תודה לאל.",
+    "כן, כן, נעים עכשיו. לא חם מדי. הלכתי הבוקר לבית הכנסת, היה ממש נעים בדרך.",
+    "כן, נכון. כבר הרבה שנים אני הולך. ככה, מתרגלים.",
+    "כן, יש שם כמה חבר'ה, אנשים טובים. ככה, אומרים שלום, מה נשמע. אה... מה אני אגיד לך.",
+    "כן, נכון, מחמם. אה... מה אני אגיד לך, ככה. את עוד שם, נועה? אני לא רוצה להטריח אותך.",
+  ];
+  it("polite filler reads as low from the second answer, whatever its length", () => {
+    for (let i = 2; i <= tziyon.length; i++) expect(measureInitiative(tziyon.slice(0, i), null)).toBe("low");
+  });
+  it("reads each turn by its phrases first", () => {
+    expect(readTurn("כן, נכון, מה שאומרים. ככה זה בגיל שלי, תודה לאל.")).toBe("passive");
+    expect(readTurn("כן, נכון. כבר הרבה שנים אני הולך. ככה, מתרגלים.")).toBe("passive");
+    expect(readTurn("הלכתי הבוקר לבית הכנסת, היה ממש נעים בדרך, ופגשתי שם את החבר הכי טוב שלי מהעבודה")).toBe("active");
+    // A filler phrase inside a long story does not make it passive.
+    expect(readTurn("נו, הבת שלי אורית, הבכורה, באה כל יום ואני אומרת לה תכתבי, תכתבי, והיא אומרת אמא, אני זוכרת, ומאיר, אוי, מה אני אגיד לך, הוא היה שר")).toBe("active");
+  });
   it("short and passive answers are low", () => {
     expect(measureInitiative(["כן", "בסדר", "לא יודע", "ככה ככה"], null)).toBe("low");
     expect(measureInitiative(["כן", "יום רגיל. אין חדש.", "מה עוד"], null)).toBe("low");
+    expect(measureInitiative(["כן", "בסדר, תודה. אין הרבה חדש."], null)).toBe("low");
   });
   it("long stories are high", () => {
     expect(
       measureInitiative(["כן בטח", "תשמעי, אתמול הייתה פה כל המשפחה, הנכדים רצו בבית ואני עמדתי במטבח מהבוקר והכנתי להם את כל מה שהם אוהבים, ממולאים ועוגות"], null),
     ).toBe("high");
+  });
+  it("a story right before one short answer keeps it mixed", () => {
+    const story = "תשמעי, אתמול הייתה פה כל המשפחה, הנכדים רצו בבית ואני עמדתי במטבח מהבוקר והכנתי להם הכל";
+    expect(measureInitiative(["כן", story, story, "כן, נכון"], null)).toBe("mixed");
   });
   it("the first short yes is ignored; with nothing else, earlier calls decide", () => {
     expect(measureInitiative(["כן"], null)).toBe("mixed");
@@ -127,5 +160,23 @@ describe("simulation metrics", () => {
     expect(m.maxQuestionStreak).toBe(3);
     expect(m.personWordsTrend).toBeLessThan(0);
     expect(m.avgEngagement).toBeCloseTo(7 / 3);
+  });
+});
+
+describe("polite goodbye", () => {
+  let dir: string;
+  afterEach(async () => dir && (await rm(dir, { recursive: true, force: true })));
+  it("gets one offer before the call ends, and the second goodbye ends it", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "kolham-polite-"));
+    const engine = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), new MemoryAlertSink(), { maxTurns: 30 });
+    await engine.startCall("rachel");
+    await engine.personSays("כן, יש לי זמן");
+    await engine.personSays("בסדר, היה יום רגיל");
+    const first = await engine.personSays("טוב, אני לא רוצה להטריח אותך, אני צריכה ללכת");
+    expect(first.state).not.toBe("CLOSING");
+    expect(first.pacing.politeExit).toBe(true);
+    expect(first.goal.instruction).toContain("לא מטריח");
+    const second = await engine.personSays("לא, באמת, אני צריכה ללכת, להתראות");
+    expect(["CLOSING", "ENDED"]).toContain(second.state);
   });
 });

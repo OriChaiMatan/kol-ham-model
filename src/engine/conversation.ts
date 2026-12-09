@@ -15,6 +15,10 @@ import { planGoal, type Goal, type Pacing } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
 import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
 import { measureInitiative } from "./initiative.js";
+import { normalizeHebrew } from "../safety/rules.js";
+
+/** "I don't want to bother you": a goodbye out of politeness, not because the person wants to go. */
+const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול/;
 
 export interface EngineConfig {
   maxTurns: number;
@@ -107,6 +111,9 @@ export class ConversationEngine {
   private emergencyAsks = 0;
   /** Turns in a row in DEEPENING, for the rhythm rule. */
   private deepTurns = 0;
+  /** A polite "I don't want to bother you" got one gentle offer this call; the next one ends the call. */
+  private politeExitOffered = false;
+  private politeExitNow = false;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -151,6 +158,8 @@ export class ConversationEngine {
     this.emergencyCategories = [];
     this.emergencyAsks = 0;
     this.deepTurns = 0;
+    this.politeExitOffered = false;
+    this.politeExitNow = false;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -245,11 +254,27 @@ export class ConversationEngine {
       if (memoryDeleted.length) await this.store.save(this.record);
     }
 
+    // A goodbye said only out of politeness ("לא רוצה להטריח") gets one reassurance and one offer before
+    // the call ends (docs/phase-0/01-agent-identity.md, "Role"). Never twice, never with risk, never at the turn limit.
+    let intent = route?.intent ?? "unclear";
+    this.politeExitNow = false;
+    if (
+      intent === "wants_to_end" &&
+      !this.politeExitOffered &&
+      safety.level === 0 &&
+      POLITE_EXIT.test(normalizeHebrew(utterance)) &&
+      this.transcript.filter((t) => t.speaker === "person").length < this.config.maxTurns - 2
+    ) {
+      intent = "small_talk";
+      this.politeExitOffered = true;
+      this.politeExitNow = true;
+    }
+
     // Steps 2 + 5: the machine decides the next state.
     const previousState = this.state;
     this.actor.send({
       type: "TURN",
-      intent: route?.intent ?? "unclear",
+      intent,
       risk: safety.level,
       meaningfulTopic: route?.meaningfulTopic ?? false,
       emergencyAnswer: emergencyAnswer ?? undefined,
@@ -513,6 +538,7 @@ export class ConversationEngine {
       deepTurns: this.deepTurns,
       initiative: measureInitiative(personTurns, pastAvgChars),
       askedAgent: route?.intent === "question_to_agent",
+      politeExit: this.politeExitNow,
     };
   }
 
@@ -524,6 +550,9 @@ export class ConversationEngine {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
     notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. הגיבי למה שנאמר. לא חייבים לשאול: שיחה, לא ראיון.");
+    notes.push(
+      "אל תחזרי על ביטוי שכבר אמרת בשיחה הזאת (כמו \"אני כאן\", \"יש בזה הרבה אהבה\", \"אני רק מכונה\"). את השם של האדם אל תאמרי בכל תור, רק פעם בכמה תורות. כשהאדם ממזער (\"זה לא משנה\", \"אני בסדר\"), אל תסתרי אותו: שקפי את מה שמתחת. אל תניחי פרטים שלא נאמרו.",
+    );
     if (this.forgotThisCall) {
       notes.push("המערכת כבר מחקה מהזיכרון את מה שהאדם ביקש לשכוח. זה נמחק באמת. אל תזכירי את זה, אל תתקני ואל תסבירי.");
     }
