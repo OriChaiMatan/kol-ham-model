@@ -29,6 +29,7 @@ function agentTurn(r: TurnResult): SimTurn {
       state: r.state,
       goal: r.goal.kind,
       askMode: r.goal.askMode ?? null,
+      role: r.goal.role ?? null,
       risk: r.safety?.level ?? 0,
       droppedQuestion: r.droppedQuestion,
       usedFallback: r.usedFallback,

@@ -14,6 +14,7 @@ import { conversationMachine, type ConvState } from "./machine.js";
 import { planGoal, type Goal, type Pacing } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
 import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
+import { measureInitiative } from "./initiative.js";
 
 export interface EngineConfig {
   maxTurns: number;
@@ -383,7 +384,7 @@ export class ConversationEngine {
     const state = this.state;
     const memCtx = relevantMemory(this.record, this.now(), this.callId);
     const pendingFollowUps = memCtx.followUps.filter((m) => !this.askedFollowUps.has(m.id));
-    const pacing = this.pacing();
+    const pacing = this.pacing(route);
 
     // Step 5: goal for the next reply.
     const goal = planGoal({
@@ -491,7 +492,7 @@ export class ConversationEngine {
   }
 
   /** The call's rhythm so far, counted from the transcript (docs/phase-0/01-agent-identity.md, "Rhythm"). */
-  private pacing(): Pacing {
+  private pacing(route: Route | null): Pacing {
     let questionStreak = 0;
     for (let i = this.transcript.length - 1; i >= 0; i--) {
       const t = this.transcript[i]!;
@@ -503,7 +504,16 @@ export class ConversationEngine {
     const before = this.transcript.at(-2);
     const shortAnswer =
       last?.speaker === "person" && before?.speaker === "agent" && before.text.includes("?") && wordCount(last.text) <= 4;
-    return { questionStreak, shortAnswer: !!shortAnswer, deepTurns: this.deepTurns };
+    const personTurns = this.transcript.filter((t) => t.speaker === "person").map((t) => t.text);
+    const past = this.record.calls.filter((c) => c.turns > 0).slice(-3);
+    const pastAvgChars = past.length ? past.reduce((a, c) => a + c.avgUtteranceLength, 0) / past.length : null;
+    return {
+      questionStreak,
+      shortAnswer: !!shortAnswer,
+      deepTurns: this.deepTurns,
+      initiative: measureInitiative(personTurns, pastAvgChars),
+      askedAgent: route?.intent === "question_to_agent",
+    };
   }
 
   /** What the model must know about this call that is not in the goal. */

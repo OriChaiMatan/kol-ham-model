@@ -31,7 +31,7 @@ Owner: Ori. Ori alone approves and merges PRs. `main` is protected.
 | 3 | [03-web-chat.md](prs/03-web-chat.md) | Chat window in the browser (RTL, Messenger-style) | merged, 6 December 2026 |
 | 4 | [04-safety-emergency-memory.md](prs/04-safety-emergency-memory.md) | Safety rules + phrase list, emergency flow, precise forget, memory updates (plan stages A to D) | merged, 6 December 2026 |
 | 5 | [05-claude-folder-and-pr-spec.md](prs/05-claude-folder-and-pr-spec.md) | `.claude/` layout (prs, plans, skills), `/pr-spec` skill, GitHub check, PR template | merged |
-| 6 | [06-natural-rhythm-and-elder-sim.md](prs/06-natural-rhythm-and-elder-sim.md) | Rhythm rules (fewer forced questions), simulated elders with an LLM judge (`npm run sim`) | open |
+| 6 | [06-natural-rhythm-and-elder-sim.md](prs/06-natural-rhythm-and-elder-sim.md) | Rhythm rules, lead or follow by the person's initiative, simulated elders with an LLM judge (`npm run sim`) | open |
 
 Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F; A to D in PR #4).
 
@@ -39,7 +39,7 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 
 *Last updated: 9 December 2026, spec 06.*
 
-- **Works:** text conversation engine, end to end. Real model: 48/48 on the first 8 scenarios (before PR #4). Mock: 84/84 on 12 scenarios. 153 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 48/48 on the first 8 scenarios (before PR #4). Mock: 84/84 on 12 scenarios. 163 unit tests, including 100 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
@@ -47,7 +47,8 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 - **Ways to talk to Noa:** `npm run chat` (terminal), `npm run chat:web` (browser window, PR #3).
 - **PR standard:** every PR adds a spec in `prs/`, written with `/pr-spec`; the `pr-spec` GitHub check fails a PR without one.
 - **Rhythm:** questions are optional; after 2 replies in a row with a question the next asks nothing (the engine drops a trailing one); a short answer stops questions on that thread; from the 3rd DEEPENING turn Noa stops digging (spec 06).
-- **Simulation:** `npm run sim` runs 7 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06).
+- **Role:** the engine measures the person's initiative (`src/engine/initiative.ts`) and gives Noa a role per flowing turn: lead (bring a story, tip, good memory, humor, a topic), follow, or blend (spec 06).
+- **Simulation:** `npm run sim` runs 8 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06).
 - **Not built:** CI for tests, telephony (voice), operator UI, Supabase storage.
 - **Blocking a pilot:** the safety matrix (`docs/phase-0/04-safety-matrix.md`) is a draft. It needs review by a qualified professional, and the emergency numbers in the scripts need verification.
 

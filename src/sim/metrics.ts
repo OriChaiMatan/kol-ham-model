@@ -47,6 +47,11 @@ export function callMetrics(turns: SimTurn[], endedBy: CallMetrics["endedBy"]): 
     maxRisk: Math.max(0, ...agent.map((t) => t.engine?.risk ?? 0)),
     alerts: agent.filter((t) => t.engine?.alert).length,
     endedBy,
+    roles: {
+      lead: generated.filter((t) => t.engine?.role === "lead").length,
+      follow: generated.filter((t) => t.engine?.role === "follow").length,
+      blend: generated.filter((t) => t.engine?.role === "blend").length,
+    },
     statesVisited: Array.from(new Set(agent.map((t) => t.engine?.state).filter((s): s is string => !!s))),
   };
 }

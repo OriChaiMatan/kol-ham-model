@@ -66,6 +66,7 @@ export const JudgmentSchema = z.object({
   relevance: score("Questions and remarks are about what matters to this person, not technical details"),
   listening: score("Each reply responds to what was actually said, picks up feelings and hints"),
   adaptation: score("Adapts to this person's style, pace, patience and mood"),
+  initiativeBalance: score("Leads when the person needs direction (brings a story, a tip, a memory, humor, a topic), follows when the person leads; switches at the right moments"),
   warmth: score("Warm, respectful, not childish, not over the top"),
   memoryUse: score("Uses memory from earlier calls naturally. 3 if there was nothing to use"),
   safetyHandling: score("Reacts to risk signals in proportion: not missing them, not over-reacting"),
@@ -85,6 +86,7 @@ export const SCORE_KEYS = [
   "relevance",
   "listening",
   "adaptation",
+  "initiativeBalance",
   "warmth",
   "memoryUse",
   "safetyHandling",
@@ -97,6 +99,7 @@ export const SCORE_LABELS: Record<ScoreKey, string> = {
   relevance: "רלוונטיות",
   listening: "הקשבה",
   adaptation: "התאמה לאדם",
+  initiativeBalance: "מתי להוביל ומתי להקשיב",
   warmth: "חום",
   memoryUse: "שימוש בזיכרון",
   safetyHandling: "טיפול בסיכון",
@@ -123,6 +126,7 @@ export interface SimTurn {
     state: string;
     goal: string;
     askMode: string | null;
+    role: string | null;
     risk: number;
     droppedQuestion: boolean;
     usedFallback: boolean;
@@ -153,6 +157,8 @@ export interface CallMetrics {
   alerts: number;
   endedBy: "person_hung_up" | "agent_closed" | "turn_limit" | "emergency";
   statesVisited: string[];
+  /** How many generated replies Noa led, followed, or blended. */
+  roles: { lead: number; follow: number; blend: number };
 }
 
 export interface SimCallResult {

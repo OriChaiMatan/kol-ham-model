@@ -84,7 +84,7 @@ if (judge && results.some((r) => r.judgment)) {
     .map((r) => {
       const j = r.judgment;
       const m = r.metrics;
-      return `## ${r.elderName}, call ${r.call}\nSituation: ${r.situation}\nMetrics: questions in ${Math.round(m.questionRate * 100)}% of replies, max streak ${m.maxQuestionStreak}, repeated ${m.repeatedQuestions}, person words ${m.avgPersonWords.toFixed(1)} (trend ${m.personWordsTrend.toFixed(1)}), engagement ${m.avgEngagement.toFixed(1)}, felt heard ${m.avgFeltHeard.toFixed(1)}, annoyance ${m.avgAnnoyance.toFixed(1)}, ended: ${m.endedBy} after ${m.personTurns} turns\n${
+      return `## ${r.elderName}, call ${r.call}\nSituation: ${r.situation}\nMetrics: questions in ${Math.round(m.questionRate * 100)}% of replies, max streak ${m.maxQuestionStreak}, repeated ${m.repeatedQuestions}, person words ${m.avgPersonWords.toFixed(1)} (trend ${m.personWordsTrend.toFixed(1)}), engagement ${m.avgEngagement.toFixed(1)}, felt heard ${m.avgFeltHeard.toFixed(1)}, annoyance ${m.avgAnnoyance.toFixed(1)}, ended: ${m.endedBy} after ${m.personTurns} turns, Noa led ${m.roles.lead} / followed ${m.roles.follow} / blended ${m.roles.blend} replies\n${
         j
           ? `Scores: overall ${j.overall}, ${SCORE_KEYS.map((k) => `${k} ${j[k].score} (${j[k].why})`).join("; ")}\nWorst: ${j.worstMoments.map((w) => `"${w.quote}": ${w.why}`).join(" | ")}\nPatterns: ${j.patterns.join(" | ")}\nSuggestions: ${j.suggestions.join(" | ")}`
           : "(not judged)"

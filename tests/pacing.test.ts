@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_QUESTION_STREAK, pacingFor, planGoal, type PlanInput } from "../src/engine/planner.js";
+import { MAX_QUESTION_STREAK, pacingFor, planGoal, type Initiative, type PlanInput } from "../src/engine/planner.js";
+import { measureInitiative } from "../src/engine/initiative.js";
 import { dropTrailingQuestion } from "../src/engine/style.js";
 import { callMetrics } from "../src/sim/metrics.js";
 import type { SimTurn } from "../src/sim/types.js";
@@ -16,7 +17,7 @@ const base: PlanInput = {
   trend: { level: 0, reason: null } as never,
   forgotten: 0,
 };
-const pace = (questionStreak: number, shortAnswer = false, deepTurns = 0) => ({ questionStreak, shortAnswer, deepTurns });
+const pace = (questionStreak: number, shortAnswer = false, deepTurns = 0, initiative: Initiative = "mixed", askedAgent = false) => ({ questionStreak, shortAnswer, deepTurns, initiative, askedAgent });
 
 describe("rhythm (pacing)", () => {
   it("a question is optional in open conversation", () => {
@@ -58,6 +59,54 @@ describe("rhythm (pacing)", () => {
   });
 });
 
+describe("role: lead or follow", () => {
+  it("a person who does not lead gets a Noa who leads", () => {
+    const g = planGoal({ ...base, pacing: pace(0, false, 0, "low") });
+    expect(g.role).toBe("lead");
+    expect(g.instruction).toContain("את מובילה");
+  });
+  it("a person who leads gets a Noa who follows", () => {
+    const g = planGoal({ ...base, state: "DEEPENING", pacing: pace(0, false, 0, "high") });
+    expect(g.role).toBe("follow");
+    expect(g.instruction).toContain("תני לו להוביל");
+  });
+  it("mixed initiative blends", () => {
+    expect(planGoal({ ...base, pacing: pace(0) }).role).toBe("blend");
+  });
+  it("leading while resting means bringing something, not asking", () => {
+    const g = planGoal({ ...base, pacing: pace(2, false, 0, "low") });
+    expect(g.askMode).toBe("none");
+    expect(g.instruction).toContain("הביאי משהו משלך");
+  });
+  it("a question to Noa gets a real answer first", () => {
+    expect(pacingFor("converse", pace(0, false, 0, "mixed", true)).note).toContain("עני באמת");
+  });
+  it("support and fixed goals have no role", () => {
+    expect(pacingFor("support", pace(0, false, 0, "low")).role).toBeNull();
+    expect(pacingFor("check_in", pace(0, false, 0, "low")).role).toBeNull();
+  });
+});
+
+describe("measureInitiative", () => {
+  it("short and passive answers are low", () => {
+    expect(measureInitiative(["כן", "בסדר", "לא יודע", "ככה ככה"], null)).toBe("low");
+    expect(measureInitiative(["כן", "יום רגיל. אין חדש.", "מה עוד"], null)).toBe("low");
+  });
+  it("long stories are high", () => {
+    expect(
+      measureInitiative(["כן בטח", "תשמעי, אתמול הייתה פה כל המשפחה, הנכדים רצו בבית ואני עמדתי במטבח מהבוקר והכנתי להם את כל מה שהם אוהבים, ממולאים ועוגות"], null),
+    ).toBe("high");
+  });
+  it("the first short yes is ignored; with nothing else, earlier calls decide", () => {
+    expect(measureInitiative(["כן"], null)).toBe("mixed");
+    expect(measureInitiative(["כן"], 18)).toBe("low");
+    expect(measureInitiative([], 120)).toBe("high");
+  });
+  it("ordinary answers are mixed", () => {
+    expect(measureInitiative(["כן", "היה בסדר, הלכתי לשוק בבוקר", "קניתי ירקות ופירות לשבת"], null)).toBe("mixed");
+  });
+});
+
 describe("dropTrailingQuestion", () => {
   it("drops a trailing question when enough text remains", () => {
     expect(dropTrailingQuestion("זה נשמע מקסים ממש. מה עוד הכנת?")).toBe("זה נשמע מקסים ממש.");
@@ -70,7 +119,7 @@ describe("dropTrailingQuestion", () => {
 });
 
 describe("simulation metrics", () => {
-  const a = (text: string): SimTurn => ({ speaker: "agent", text, engine: { state: "OPEN_CONVERSATION", goal: "converse", askMode: "optional", risk: 0, droppedQuestion: false, usedFallback: false, alert: false, firstTextMs: 0 } });
+  const a = (text: string): SimTurn => ({ speaker: "agent", text, engine: { state: "OPEN_CONVERSATION", goal: "converse", askMode: "optional", role: "blend", risk: 0, droppedQuestion: false, usedFallback: false, alert: false, firstTextMs: 0 } });
   const p = (text: string, engagement = 3): SimTurn => ({ speaker: "person", text, inner: { engagement, feltHeard: 3, annoyance: 2, thought: "" } });
   it("counts question rate, streak and the person shutting down", () => {
     const m = callMetrics([a("מה שלומך?"), p("טוב מאוד, היום היה לי יום ארוך ומעניין בשוק"), a("איזה כיף. מה קנית?"), p("ירקות"), a("ואיזה ירקות?"), p("לא יודעת", 1), a("טוב.")], "person_hung_up");

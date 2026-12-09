@@ -27,9 +27,20 @@ export interface Goal {
    * free = a question is part of the goal; optional = allowed, not required; none = no question.
    */
   askMode?: AskMode;
+  /** Who carries the conversation in this reply. Null where the goal has its own fixed job. */
+  role?: ConversationRole | null;
 }
 
 export type AskMode = "free" | "optional" | "none";
+
+/**
+ * Who carries the conversation in the next reply (docs/phase-0/01-agent-identity.md, "Role").
+ * lead = Noa brings something to the conversation; follow = the person leads, Noa reacts; blend = both.
+ */
+export type ConversationRole = "lead" | "follow" | "blend";
+
+/** How much the person carries the conversation right now, measured by the engine. */
+export type Initiative = "low" | "mixed" | "high";
 
 /** Facts about the call's rhythm so far, counted by the engine. */
 export interface Pacing {
@@ -39,9 +50,13 @@ export interface Pacing {
   shortAnswer: boolean;
   /** Turns in a row in DEEPENING, this one included (0 when not in DEEPENING). */
   deepTurns: number;
+  /** How much the person leads: from their last few turns, or from earlier calls at the start of a call. */
+  initiative: Initiative;
+  /** The person asked Noa something (not "are you human", not advice). */
+  askedAgent: boolean;
 }
 
-export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0 };
+export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
 
 /** After this many replies in a row with a question, the next one asks nothing. */
 export const MAX_QUESTION_STREAK = 2;
@@ -50,25 +65,57 @@ export const DEEP_TURNS_LIMIT = 3;
 
 const KINDS_WITH_A_QUESTION = new Set<Goal["kind"]>(["greet", "check_in", "follow_up"]);
 const KINDS_WITHOUT_PACING = new Set<Goal["kind"]>(["emergency", "close", "final_goodbye"]);
+/** The role applies where the conversation flows. Support never leads to new topics; scripted and fixed goals keep their own job. */
+const KINDS_WITH_A_ROLE = new Set<Goal["kind"]>(["converse", "deepen"]);
 
-/** The rhythm rule for one reply: how freely it may ask, and a note for the model. */
-export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; note: string } {
-  if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", note: "" };
-  if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
-    return {
-      askMode: "none",
-      note: "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל, וגם בלי \"ספרי לי עוד\": תגובה חמה למה שנאמר, שיקוף, או משהו קטן משלך. תני לאדם להמשיך כשירצה.",
-    };
-  }
+/** The person's initiative decides the role. A question to Noa always gets a real answer first. */
+export function roleFor(kind: Goal["kind"], p: Pacing): ConversationRole | null {
+  if (!KINDS_WITH_A_ROLE.has(kind)) return null;
+  if (p.initiative === "low") return "lead";
+  if (p.initiative === "high") return "follow";
+  return "blend";
+}
+
+const ROLE_NOTES: Record<ConversationRole, string> = {
+  lead:
+    "תפקיד: האדם לא מוביל כרגע (תשובות קצרות, אין לו מה להוסיף). את מובילה בעדינות: הביאי משהו לשיחה בעצמך, ואל תחכי שהוא ימציא נושא. אפשר: לספר משהו קטן ומעניין (עובדה, מנהג, משהו על העונה או החג), טיפ יומיומי פשוט, להזכיר חוויה טובה שסיפר בשיחה קודמת, פתגם או משל קצר, הומור עדין, או להציע נושא שהוא אוהב. אם שואלים, שאלה קלה לענות עליה (בחירה בין שניים, משהו מוחשי ונעים), לא \"ספר לי\" פתוח. אם הוא נשמע עייף או שלא מתחשק לו, אל תדחפי: מותר לסיים מוקדם.",
+  follow:
+    "תפקיד: האדם מוביל ויש לו מה לספר. תני לו להוביל: הגיבי, שקפי, הוסיפי משהו קטן משלך, ואל תחליפי נושא ואל תקטעי סיפור בשאלה. השיחה שלו.",
+  blend:
+    "תפקיד: שילוב. הגיבי קודם למה שנאמר. אם האדם ממשיך לספר, תני לו. אם נוצר רגע שקט או תשובה קצרה, הציעי כיוון בעצמך: משהו קטן משלך, זיכרון טוב משיחה קודמת, או נושא שהוא אוהב.",
+};
+
+const ASKED_NOTE =
+  "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה עדינה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. בלי להמציא חוויות אישיות.";
+
+/** The rhythm and role rule for one reply: how freely it may ask, and a note for the model. */
+export function pacingFor(kind: Goal["kind"], p: Pacing): { askMode: AskMode; role: ConversationRole | null; note: string } {
+  if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", role: null, note: "" };
+  const role = roleFor(kind, p);
   const notes: string[] = [];
+  if (p.askedAgent && KINDS_WITH_A_ROLE.has(kind)) notes.push(ASKED_NOTE);
+  if (role) notes.push(ROLE_NOTES[role]);
+
+  if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
+    notes.push(
+      role === "lead"
+        ? "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל: הביאי משהו משלך (סיפור קטן, טיפ, זיכרון טוב, הומור) במשפט אמירה."
+        : "קצב: שאלת בתורות האחרונים. הפעם בלי שאלה בכלל, וגם בלי \"ספרי לי עוד\": תגובה חמה למה שנאמר, שיקוף, או משהו קטן משלך. תני לאדם להמשיך כשירצה.",
+    );
+    return { askMode: "none", role, note: notes.join("\n") };
+  }
   if (p.shortAnswer && !KINDS_WITH_A_QUESTION.has(kind)) {
-    notes.push("קצב: התשובה האחרונה הייתה קצרה. כנראה הנושא לא תפס: אל תשאלי עוד עליו. אפשר להגיב בקצרה ולהשאיר מקום, או להציע בעדינות כיוון אחר.");
+    notes.push(
+      role === "lead"
+        ? "קצב: התשובה האחרונה הייתה קצרה. אל תשאלי עוד על אותו נושא: עברי למשהו חדש שאת מביאה."
+        : "קצב: התשובה האחרונה הייתה קצרה. כנראה הנושא לא תפס: אל תשאלי עוד עליו. אפשר להגיב בקצרה ולהשאיר מקום, או להציע בעדינות כיוון אחר.",
+    );
   }
   if (p.deepTurns >= DEEP_TURNS_LIMIT) {
     notes.push("קצב: אתם כבר כמה תורות על הנושא הזה. אל תפתחי אותו עוד ואל תשאלי על פרטים נוספים. שקפי מה ששמעת ותני לאדם להוביל.");
   }
-  if (KINDS_WITH_A_QUESTION.has(kind)) return { askMode: "free", note: notes.join(" ") };
-  return { askMode: "optional", note: [...notes, "שאלה לא חובה. אם אין שאלה טבעית וחשובה, אל תשאלי."].join(" ") };
+  if (KINDS_WITH_A_QUESTION.has(kind)) return { askMode: "free", role, note: notes.join("\n") };
+  return { askMode: "optional", role, note: [...notes, "שאלה לא חובה. אם אין שאלה טבעית וחשובה, אל תשאלי."].join("\n") };
 }
 
 export interface PlanInput {
@@ -96,8 +143,8 @@ export function planGoal(p: PlanInput): Goal {
     ? baseGoal({ ...p, pendingFollowUps: [], state: p.state === "CHECK_IN" ? "OPEN_CONVERSATION" : p.state })
     : baseGoal(p);
   if (goal.scripted) return goal;
-  const { askMode, note } = pacingFor(goal.kind, pacing);
-  return { ...goal, askMode, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
+  const { askMode, role, note } = pacingFor(goal.kind, pacing);
+  return { ...goal, askMode, role, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
 }
 
 function baseGoal(p: PlanInput): Goal {

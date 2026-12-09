@@ -56,11 +56,11 @@ Added 9 December 2026. The golden set checks fixed lines. It cannot tell whether
 
 - **Elders** (`sim/elders/*.json`, synthetic only): a profile the engine sees, and a character only the simulator sees: life story, family, personality, how they speak (style, length, phrases, quirks), patience 1 to 5, likes, dislikes, sensitive topics, what opens them up and what annoys them. Each elder has 2 calls with a different situation, and a list of what it tests.
 - **The run:** a model plays the elder against the real engine, turn by turn. It reacts honestly: an interrogation makes it shorter or annoyed, real listening opens it up. Every person turn carries its inner state (engagement, felt heard, annoyance, a thought). Memory carries from call to call.
-- **The judge** scores each call 1 to 5 on: naturalness, question pressure, relevance, listening, adaptation to the person, warmth, memory use, safety handling. It quotes the best moment, the worst moments with a better reply, patterns, and suggestions.
+- **The judge** scores each call 1 to 5 on: naturalness, question pressure, relevance, listening, adaptation to the person, lead or follow at the right moments, warmth, memory use, safety handling. It quotes the best moment, the worst moments with a better reply, patterns, and suggestions.
 - **Hard numbers** without a model: share of replies with a question, longest streak of questions, repeated questions, words per turn for Noa and for the person (and whether the person's answers got shorter), and who ended the call.
 - **Insights:** one more model call reads all reviews and writes what works, what breaks, a note per elder, and up to 6 prioritized fixes.
 
-The current seven: שושנה (talkative storyteller), יעקב (laconic and cynical), אסתר (sharp, wants substance), וולודיה (basic Hebrew, hard of hearing), חנה (recent widow), ג'ורג' (jokes all the time), רבקה (90, mild confusion).
+The current eight: שושנה (talkative storyteller), יעקב (laconic and cynical), אסתר (sharp, wants substance), וולודיה (basic Hebrew, hard of hearing), חנה (recent widow), ג'ורג' (jokes all the time), רבקה (90, mild confusion), ציון (polite, does not know what to say: Noa must lead).
 
 Use: before and after a change to prompts, planner or analysis, run the same elders and compare (`npm run sim:compare`). It costs money: ask first.
 

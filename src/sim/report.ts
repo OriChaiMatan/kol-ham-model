@@ -47,7 +47,7 @@ export function transcriptMarkdown(r: SimCallResult): string {
   const line = (t: SimTurn) => {
     if (t.speaker === "agent") {
       const e = t.engine;
-      const meta = e ? `  \n  <sub>${e.state} · ${e.goal} · שאלה: ${e.askMode ?? "-"} · סיכון ${e.risk}${e.droppedQuestion ? " · שאלה הוסרה" : ""}${e.usedFallback ? " · תשובת גיבוי" : ""}${e.alert ? " · התראה" : ""} · ${e.firstTextMs}ms</sub>` : "";
+      const meta = e ? `  \n  <sub>${e.state} · ${e.goal} · שאלה: ${e.askMode ?? "-"} · תפקיד: ${{ lead: "מובילה", follow: "מקשיבה", blend: "שילוב" }[e.role ?? ""] ?? "-"} · סיכון ${e.risk}${e.droppedQuestion ? " · שאלה הוסרה" : ""}${e.usedFallback ? " · תשובת גיבוי" : ""}${e.alert ? " · התראה" : ""} · ${e.firstTextMs}ms</sub>` : "";
       return `**נועה:** ${t.text}${meta}`;
     }
     const i = t.inner;
@@ -59,7 +59,7 @@ export function transcriptMarkdown(r: SimCallResult): string {
     ? `\n\n## חוות דעת השופט\n\nציון כללי: **${j.overall}/5**\n\n| מדד | ציון | למה |\n|---|---|---|\n${SCORE_KEYS.map((k) => `| ${SCORE_LABELS[k]} | ${j[k].score} | ${j[k].why.replace(/\|/g, "/")} |`).join("\n")}\n\n**הרגע הכי טוב:** "${j.bestMoment.quote}" — ${j.bestMoment.why}\n\n${j.worstMoments.length ? `**רגעים חלשים:**\n\n${j.worstMoments.map((w) => `- "${w.quote}" — ${w.why}\n  במקום: "${w.betterReply}"`).join("\n")}\n\n` : ""}${j.patterns.length ? `**דפוסים:**\n\n${j.patterns.map((p) => `- ${p}`).join("\n")}\n\n` : ""}${j.suggestions.length ? `**הצעות:**\n\n${j.suggestions.map((p) => `- ${p}`).join("\n")}\n` : ""}`
     : "";
   const m = r.metrics;
-  return `# ${r.elderName}, שיחה ${r.call}\n\n**המצב היום:** ${r.situation}\n\n**מדדים:** ${m.personTurns} תורות · שאלות ב־${pct(m.questionRate)} מהתשובות · רצף שאלות מקסימלי ${m.maxQuestionStreak} · שאלות חוזרות ${m.repeatedQuestions} · מעורבות ${r1(m.avgEngagement)} · הרגיש/ה שמקשיבים ${r1(m.avgFeltHeard)} · עצבים ${r1(m.avgAnnoyance)} · ${END_LABELS[m.endedBy]}\n\n---\n\n${r.turns.map(line).join("\n\n")}${judgment}${r.errors.length ? `\n\n## שגיאות\n\n${r.errors.map((e) => `- ${e}`).join("\n")}\n` : ""}\n`;
+  return `# ${r.elderName}, שיחה ${r.call}\n\n**המצב היום:** ${r.situation}\n\n**מדדים:** ${m.personTurns} תורות · שאלות ב־${pct(m.questionRate)} מהתשובות · רצף שאלות מקסימלי ${m.maxQuestionStreak} · שאלות חוזרות ${m.repeatedQuestions} · הובילה ${m.roles.lead} / הקשיבה ${m.roles.follow} / שילוב ${m.roles.blend} · מעורבות ${r1(m.avgEngagement)} · הרגיש/ה שמקשיבים ${r1(m.avgFeltHeard)} · עצבים ${r1(m.avgAnnoyance)} · ${END_LABELS[m.endedBy]}\n\n---\n\n${r.turns.map(line).join("\n\n")}${judgment}${r.errors.length ? `\n\n## שגיאות\n\n${r.errors.map((e) => `- ${e}`).join("\n")}\n` : ""}\n`;
 }
 
 export function reportMarkdown(meta: RunMeta, results: SimCallResult[], insights: Insights | null): string {
