@@ -29,6 +29,16 @@ KolHam is not a doctor, psychologist, or emergency service. Its job is to notice
 - Same, plus the person reports loneliness or not leaving the house → level 2 alert.
 - Missed calls / not answering several days in a row → (telephony stage) alert to a human.
 
+## One alert per reason per call (level 2)
+
+*Added 10 December 2026, after the full simulated pilot.*
+
+Level 2 raises an alert to the team once per reason (signal category) per call. A later turn with the same reason in the same call does not raise another alert, and Noa does not repeat "someone from the team will call": she stays gentle and present. A new reason in the same call raises a new alert. Level 3 always alerts, every time, and is not affected. The same holds for a late finding of the slow path.
+
+Why: in the pilot, a 90-year-old with mild confusion (synthetic) triggered a level-2 alert on almost every turn, 11 and 13 alerts in one call. Noa repeated the team line each time, which confused and frightened her, and the team would have been flooded with duplicates of one finding. A man who joked about his knee heard the team line in the middle of a laugh.
+
+What is still open for the reviewer: should a known, stable condition (such as confusion that is the person's baseline) alert at all after the first call? Today it alerts once per call.
+
 ## Emergency flow (V1)
 
 Noa keeps listening in an emergency, but every line is scripted (`src/safety/emergency.ts`). The model never writes a word here; it may only help classify the person's answer, and only toward "yes".
@@ -66,3 +76,4 @@ The lines (Hebrew, female form shown):
 5. Consent: who is notified (family, social worker), and with what permission?
 6. The emergency flow: are the scripted lines right? On a voice call, should Noa end the call (to free the line for 101), or stay on the line until a human from the team joins? Especially after talk of suicide.
 7. The context guards: is "one level lower" right for negation, past, and another person? See `safety-phrases-report.md`.
+8. Level 2 alerts once per reason per call (see "One alert per reason per call"). Is that right? Should a known baseline condition, such as stable mild confusion, alert on every call, or only on change?

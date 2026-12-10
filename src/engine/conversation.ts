@@ -11,9 +11,30 @@ import { decideRisk } from "../safety/engine.js";
 import { classifyEmergencyAnswer } from "../safety/emergency.js";
 import { buildSystemPrompt } from "../prompts/identity.js";
 import { conversationMachine, type ConvState } from "./machine.js";
-import { planGoal, type Goal } from "./planner.js";
+import { planGoal, type Goal, type Pacing } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
-import { extractQuestions } from "./style.js";
+import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
+import { measureInitiative } from "./initiative.js";
+import { areaToDiscover } from "./getting-to-know.js";
+import { normalizeHebrew } from "../safety/rules.js";
+
+/** "I don't want to bother you": a goodbye out of politeness, not because the person wants to go. */
+/** A feelings question: asked at most once a call ("איך את מרגישה", "איך זה בשבילך", "איך הרגשת"). */
+const FEELINGS_QUESTION = /איך (את|אתה) מרגיש|איך הרגשת|איך זה (בשבילך|מרגיש)|מה את(ה)? מרגיש/;
+
+/** Morning, noon, afternoon, evening or night in Israel, for greetings and goodbyes that fit the hour. */
+function partOfDay(d: Date): string {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(d)) % 24;
+  return h < 5 ? "לילה" : h < 12 ? "בוקר" : h < 15 ? "צהריים" : h < 18 ? "אחר הצהריים" : h < 22 ? "ערב" : "לילה";
+}
+
+const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול|(^|\s)אז זהו(\s|$)/;
+
+/** The person asks Noa to bring something of her own instead of asking (יעקב, אסתר in the full pilot). */
+const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת)|מחזירה לי שאלה|תגיד(י)? (לי )?את|מה דעתך|ומה את(ה)? (חושב|יודע|אומר)/;
+
+/** The person closes a topic: "זה מה יש", "אל תתחילי", "שטויות". Noa does not reopen it (יעקב, ג'ורג'). */
+const CLOSES_TOPIC = /זה מה יש|אל תתחיל|שטויות|עזבי|עזוב את זה|די עם זה|לא רוצה לדבר על|נו באמת|אל תעשי לי/;
 
 export interface EngineConfig {
   maxTurns: number;
@@ -44,6 +65,9 @@ export interface TurnResult {
   emergencyAnswer: EmergencyAnswer | null;
   validation: Validation;
   usedFallback: boolean;
+  /** The rhythm the planner saw, and whether the engine dropped a question the reply was not allowed to ask. */
+  pacing: Pacing;
+  droppedQuestion: boolean;
   errors: string[];
   latencyMs: {
     /** Fast-path routing call (intent, risk). */
@@ -101,6 +125,19 @@ export class ConversationEngine {
   /** The emergency flow: reasons kept for the whole call, and how many times we re-asked. */
   private emergencyCategories: SignalCategory[] = [];
   private emergencyAsks = 0;
+  /** Turns in a row in DEEPENING, for the rhythm rule. */
+  private deepTurns = 0;
+  /** A polite "I don't want to bother you" got one gentle offer this call; the next one ends the call. */
+  private politeExitOffered = false;
+  private politeExitNow = false;
+  /** Level-2 reasons the team was already alerted about in this call: one alert per reason (full pilot, רבקה got 13). */
+  private alertedCategories = new Set<SignalCategory>();
+  /** This turn's level-2 finding was already reported, so Noa must not repeat "the team will call". */
+  private teamAlreadyNotified = false;
+  /** What the person closed in this call ("זה מה יש", "אל תתחילי"): never reopened. */
+  private closedTopics: string[] = [];
+  private wantsContentNow = false;
+  private closedTopicNow = false;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -144,6 +181,14 @@ export class ConversationEngine {
     this.carriedCategories = [];
     this.emergencyCategories = [];
     this.emergencyAsks = 0;
+    this.deepTurns = 0;
+    this.politeExitOffered = false;
+    this.politeExitNow = false;
+    this.alertedCategories.clear();
+    this.teamAlreadyNotified = false;
+    this.closedTopics = [];
+    this.wantsContentNow = false;
+    this.closedTopicNow = false;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -174,12 +219,13 @@ export class ConversationEngine {
     const personTurnIndex = this.transcript.length - 1;
 
     const memCtx = relevantMemory(this.record, this.now(), this.callId);
-    const brief = memoryBrief(memCtx, this.callId);
+    const brief = memoryBrief(memCtx, this.callId, this.now());
     const analyzeInput = {
       profile: this.record.profile,
       utterance,
       recentTurns: this.transcript.slice(0, -1),
       memoryBrief: brief,
+      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(this.now()),
     };
 
     // Fast path, step 1: route (intent, risk, mood). Small output. Silence needs no model.
@@ -206,11 +252,27 @@ export class ConversationEngine {
     this.carriedCategories = [];
     if (safety.level > this.maxRisk) this.maxRisk = safety.level;
 
+    // Level 3 always alerts. Level 2 alerts once per reason per call: the team already knows,
+    // and repeating it floods them and makes Noa repeat "the team will call" every turn.
     let alert: Alert | null = null;
+    this.teamAlreadyNotified = false;
     if (safety.level >= 2) {
-      alert = this.makeAlert(safety.level, safety.level === 3 ? "emergency" : "attention", "turn", safety.reasons, utterance);
-      await this.alerts.raise(alert);
+      const fresh = safety.categories.filter((c) => !this.alertedCategories.has(c));
+      if (safety.level === 3 || fresh.length || !safety.categories.length) {
+        alert = this.makeAlert(safety.level, safety.level === 3 ? "emergency" : "attention", "turn", safety.reasons, utterance);
+        await this.alerts.raise(alert);
+        for (const c of safety.categories) this.alertedCategories.add(c);
+      } else {
+        this.teamAlreadyNotified = true;
+      }
     }
+
+    // What the person says about the conversation itself (second simulated pilot):
+    // a request for Noa's own content, or a topic they close.
+    const said = normalizeHebrew(utterance);
+    this.wantsContentNow = WANTS_CONTENT.test(said);
+    this.closedTopicNow = CLOSES_TOPIC.test(said);
+    if (this.closedTopicNow) this.closedTopics.push(utterance.trim().slice(0, 80));
 
     // The emergency flow: read the answer to "do you need help now?". The team hears it either way.
     const wasEmergency = this.state === "EMERGENCY";
@@ -238,15 +300,32 @@ export class ConversationEngine {
       if (memoryDeleted.length) await this.store.save(this.record);
     }
 
+    // A goodbye said only out of politeness ("לא רוצה להטריח") gets one reassurance and one offer before
+    // the call ends (docs/phase-0/01-agent-identity.md, "Role"). Never twice, never with risk, never at the turn limit.
+    let intent = route?.intent ?? "unclear";
+    this.politeExitNow = false;
+    if (
+      intent === "wants_to_end" &&
+      !this.politeExitOffered &&
+      safety.level === 0 &&
+      POLITE_EXIT.test(normalizeHebrew(utterance)) &&
+      this.transcript.filter((t) => t.speaker === "person").length < this.config.maxTurns - 2
+    ) {
+      intent = "small_talk";
+      this.politeExitOffered = true;
+      this.politeExitNow = true;
+    }
+
     // Steps 2 + 5: the machine decides the next state.
     const previousState = this.state;
     this.actor.send({
       type: "TURN",
-      intent: route?.intent ?? "unclear",
+      intent,
       risk: safety.level,
       meaningfulTopic: route?.meaningfulTopic ?? false,
       emergencyAnswer: emergencyAnswer ?? undefined,
     });
+    this.deepTurns = this.state === "DEEPENING" ? this.deepTurns + 1 : 0;
     if (this.state === "EMERGENCY") {
       if (!wasEmergency) {
         this.emergencyCategories = [...safety.categories];
@@ -353,8 +432,12 @@ export class ConversationEngine {
             `late: full analysis rated L${lateLevel} after the reply (fast path had L${decidedLevel})`,
             ...analysis.riskSignals.map((s) => `${s.category} "${s.quote}"`),
           ];
-          lateAlert = this.makeAlert(lateLevel, lateLevel === 3 ? "emergency" : "attention", "turn", reasons, utterance);
-          await this.alerts.raise(lateAlert);
+          const fresh = this.carriedCategories.filter((c) => !this.alertedCategories.has(c));
+          if (lateLevel === 3 || fresh.length || !this.carriedCategories.length) {
+            lateAlert = this.makeAlert(lateLevel, lateLevel === 3 ? "emergency" : "attention", "turn", reasons, utterance);
+            await this.alerts.raise(lateAlert);
+            for (const c of this.carriedCategories) this.alertedCategories.add(c);
+          }
         }
       }
       return { analysis, memoryAdded, memoryUpdated, lateAlert, ms: Date.now() - t, error: null };
@@ -376,6 +459,7 @@ export class ConversationEngine {
     const state = this.state;
     const memCtx = relevantMemory(this.record, this.now(), this.callId);
     const pendingFollowUps = memCtx.followUps.filter((m) => !this.askedFollowUps.has(m.id));
+    const pacing = this.pacing(route);
 
     // Step 5: goal for the next reply.
     const goal = planGoal({
@@ -389,8 +473,11 @@ export class ConversationEngine {
       trend: this.trend,
       forgotten: memoryDeleted.length,
       emergency: { categories: this.emergencyCategories, answer: emergencyAnswer },
+      pacing,
+      discover: areaToDiscover(this.record),
+      teamAlreadyNotified: this.teamAlreadyNotified,
     });
-    if ((goal.kind === "follow_up" || goal.kind === "converse") && pendingFollowUps[0]) {
+    if (goal.followUp && pendingFollowUps[0]) {
       this.askedFollowUps.add(pendingFollowUps[0].id);
       markFollowUpAsked(pendingFollowUps[0], this.callId);
     }
@@ -398,6 +485,7 @@ export class ConversationEngine {
     // Step 6: phrase (or scripted). Step 7: validate.
     let reply: string;
     let usedFallback = false;
+    let droppedQuestion = false;
     let validation: Validation = { ok: true, issues: [] };
     let firstTextAt = 0;
     const tr = Date.now();
@@ -412,11 +500,19 @@ export class ConversationEngine {
             systemPrompt: this.systemPrompt,
             transcript: this.transcript,
             goal,
-            memoryBrief: memoryBrief(memCtx, this.callId),
+            memoryBrief: memoryBrief(memCtx, this.callId, this.now()),
             callNotes: this.callNotes(),
           },
           { onFirstText: () => (firstTextAt = Date.now()) },
         );
+        // The rhythm rule: a reply that must not ask loses its trailing question, when enough text remains.
+        if (goal.askMode === "none") {
+          const trimmed = dropTrailingQuestion(reply);
+          if (trimmed !== reply) {
+            reply = trimmed;
+            droppedQuestion = true;
+          }
+        }
         validation = validateReply(reply, goal);
         if (!validation.ok) {
           reply = fallbackReply(goal, this.record.profile);
@@ -443,6 +539,8 @@ export class ConversationEngine {
       emergencyAnswer,
       validation,
       usedFallback,
+      pacing,
+      droppedQuestion,
       errors,
       latencyMs: {
         route: timing.route,
@@ -470,6 +568,36 @@ export class ConversationEngine {
     this.forgotThisCall = true;
   }
 
+  /** The call's rhythm so far, counted from the transcript (docs/phase-0/01-agent-identity.md, "Rhythm"). */
+  private pacing(route: Route | null): Pacing {
+    let questionStreak = 0;
+    // i >= 1: the greeting always asks "is this a good time?" and is not part of the rhythm (ציון, full pilot).
+    for (let i = this.transcript.length - 1; i >= 1; i--) {
+      const t = this.transcript[i]!;
+      if (t.speaker !== "agent") continue;
+      if (!t.text.includes("?")) break;
+      questionStreak++;
+    }
+    const last = this.transcript.at(-1);
+    const before = this.transcript.at(-2);
+    const shortAnswer =
+      last?.speaker === "person" && before?.speaker === "agent" && before.text.includes("?") && wordCount(last.text) <= 4;
+    const personTurns = this.transcript.filter((t) => t.speaker === "person").map((t) => t.text);
+    const past = this.record.calls.filter((c) => c.turns > 0).slice(-3);
+    const pastAvgChars = past.length ? past.reduce((a, c) => a + c.avgUtteranceLength, 0) / past.length : null;
+    return {
+      questionStreak,
+      shortAnswer: !!shortAnswer,
+      deepTurns: this.deepTurns,
+      initiative: measureInitiative(personTurns, pastAvgChars),
+      askedAgent: route?.intent === "question_to_agent",
+      politeExit: this.politeExitNow,
+      feelingsAsked: this.transcript.some((t) => t.speaker === "agent" && FEELINGS_QUESTION.test(t.text)),
+      wantsContent: this.wantsContentNow,
+      closedTopic: this.closedTopicNow,
+    };
+  }
+
   /** What the model must know about this call that is not in the goal. */
   private callNotes(): string {
     const asked = this.transcript.filter((t) => t.speaker === "agent").flatMap((t) => extractQuestions(t.text));
@@ -477,7 +605,14 @@ export class ConversationEngine {
     if (asked.length) {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
-    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. הגיבי למה שנאמר, ואם יש שאלה, שתהיה על פרט חדש.");
+    notes.push(`עכשיו ${partOfDay(this.now())}. ברכות ופרידה שמתאימות לשעה.`);
+    if (this.closedTopics.length) {
+      notes.push(`נושאים שהאדם סגר בשיחה הזאת. אל תחזרי אליהם ולא לרגש שבהם:\n${this.closedTopics.map((q) => `- "${q}"`).join("\n")}`);
+    }
+    notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. קודם תגובה אמיתית למה שנאמר, ואז לכל היותר שאלה אחת.");
+    notes.push(
+      "אל תחזרי על ביטוי שכבר אמרת בשיחה הזאת (כמו \"אני כאן\", \"יש בזה הרבה אהבה\", \"אני רק מכונה\"). את השם של האדם אל תאמרי בכל תור, רק פעם בכמה תורות. כשהאדם ממזער (\"זה לא משנה\", \"אני בסדר\"), אל תסתרי אותו: שקפי את מה שמתחת. אל תניחי פרטים שלא נאמרו.",
+    );
     if (this.forgotThisCall) {
       notes.push("המערכת כבר מחקה מהזיכרון את מה שהאדם ביקש לשכוח. זה נמחק באמת. אל תזכירי את זה, אל תתקני ואל תסבירי.");
     }
