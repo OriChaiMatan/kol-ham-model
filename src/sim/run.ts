@@ -21,6 +21,29 @@ export interface RunOptions {
   onTurn?: (elderId: string, call: number, turn: SimTurn) => void;
 }
 
+/** Hour of the call in Israel, from the situation's words ("בוקר", "אחר הצהריים", "ערב"). */
+export function hourFor(situation: string): number {
+  if (/אחר הצהריים|אחה"צ/.test(situation)) return 16;
+  if (/צהריים/.test(situation)) return 12.5;
+  if (/ערב|לילה/.test(situation)) return 19.5;
+  if (/בוקר/.test(situation)) return 9.5;
+  return 11;
+}
+
+/**
+ * The simulated clock of one call: the hour its situation names, and 2 days after the previous call.
+ * Without it, every call ran at the real hour of the run and on the same day (full pilot: "צהריים טובים" in a morning call).
+ */
+export function simClock(situation: string, callIndex: number, base: Date = new Date()): () => Date {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(base); // YYYY-MM-DD
+  const israelOffsetH =
+    Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(base)) - base.getUTCHours();
+  const off = ((israelOffsetH % 24) + 24) % 24;
+  const start = Date.parse(`${day}T00:00:00Z`) + (callIndex * 2 * 24 + hourFor(situation) - off) * 3600e3;
+  const t0 = Date.now();
+  return () => new Date(start + (Date.now() - t0));
+}
+
 function agentTurn(r: TurnResult): SimTurn {
   return {
     speaker: "agent",
@@ -60,7 +83,8 @@ export async function runElder(elder: Elder, engineLLM: LLMAdapter, sim: SimLLM,
     for (const [ci, call] of elder.calls.slice(0, opts.calls).entries()) {
       const alerts = new MemoryAlertSink();
       // A turn cap above the sim's, so the engine's own closing logic is what we test.
-      const engine = new ConversationEngine(engineLLM, store, alerts, { maxTurns: opts.maxTurns + 4 });
+      const now = simClock(call.situation, ci);
+      const engine = new ConversationEngine(engineLLM, store, alerts, { maxTurns: opts.maxTurns + 4 }, now);
       const errors: string[] = [];
       const turns: SimTurn[] = [];
       const push = (t: SimTurn) => {
@@ -69,7 +93,7 @@ export async function runElder(elder: Elder, engineLLM: LLMAdapter, sim: SimLLM,
       };
 
       const opening = await engine.startCall(elder.profile.id);
-      const memoryBefore = memoryBrief(relevantMemory(engine.person, new Date()), engine.currentCallId);
+      const memoryBefore = memoryBrief(relevantMemory(engine.person, now()), engine.currentCallId, now());
       push(agentTurn(opening));
       let endedBy: CallMetrics["endedBy"] = "turn_limit";
       let personTurn = 0;

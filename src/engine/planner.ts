@@ -22,6 +22,8 @@ export interface Goal {
   instruction: string;
   /** Scripted replies bypass the LLM entirely (emergency). */
   scripted?: string;
+  /** The follow-up question from an earlier call that this goal carries, if any (marked asked only then). */
+  followUp?: string;
   /**
    * The rhythm rule for this reply (docs/phase-0/01-agent-identity.md, "Rhythm").
    * free = a question is part of the goal; optional = allowed, not required; none = no question.
@@ -58,12 +60,18 @@ export interface Pacing {
   politeExit?: boolean;
   /** Noa already asked a feelings question this call ("איך את מרגישה", "איך זה בשבילך"). */
   feelingsAsked?: boolean;
+  /** The person asked Noa to bring something of her own, not another question ("חוץ מלשאול", "תגידי את"). */
+  wantsContent?: boolean;
+  /** The person just closed a topic ("זה מה יש", "אל תתחילי", "שטויות"). */
+  closedTopic?: boolean;
 }
 
 export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
 
 /** After this many replies in a row with a question, the next one gives something instead of asking. */
 export const MAX_QUESTION_STREAK = 3;
+/** With a person who struggles to lead, easy questions carry the call: a forced quiet turn sounds like a goodbye (ציון). */
+export const LEAD_QUESTION_STREAK = 5;
 /** From this turn in a row in DEEPENING, widen to something nearby, unless the person is telling a story. */
 export const DEEP_TURNS_LIMIT = 4;
 
@@ -115,10 +123,17 @@ export function pacingFor(
     // The polite goodbye must get its one offer, even right after a streak of questions (trial 2, ציון).
     return { askMode: "free", role, note: notes.join("\n") };
   }
+  if (p.closedTopic && kind !== "support_alert") {
+    notes.push("האדם סגר את הנושא הזה עכשיו. אל תחזרי אליו ולא לרגש שבו, גם לא בעדינות. הכרה קצרה במשפט, ומעבר לנושא אחר וקליל שהוא אוהב.");
+  }
+  if (p.wantsContent && KINDS_WITH_A_ROLE.has(kind)) {
+    notes.push("האדם ביקש שתביאי משהו משלך ולא רק תשאלי. הפעם בלי שאלה בכלל: תני ידע, דעה עדינה, סיפור קצר או עובדה מעניינת על הנושא שלו.");
+    return { askMode: "none", role, note: notes.join("\n") };
+  }
   if (p.feelingsAsked && kind !== "support_alert") {
     notes.push("כבר שאלת בשיחה הזאת איך האדם מרגיש. אל תשאלי שוב \"איך את/ה מרגיש/ה\" או \"איך זה בשבילך\": העדיפי הזמנה לזיכרון או לסיפור (\"איך היה נראה יום כזה אצלכם?\").");
   }
-  if (p.questionStreak >= MAX_QUESTION_STREAK && kind !== "greet") {
+  if (p.questionStreak >= (role === "lead" ? LEAD_QUESTION_STREAK : MAX_QUESTION_STREAK) && kind !== "greet") {
     notes.push("קצב: שאלת כמה תורות ברצף. הפעם תני משהו במקום לשאול: תגובה חמה, עידוד, עצה טובה, משהו קטן ומעניין, או זיכרון טוב ממה שסיפר. בלי שאלה.");
     return { askMode: "none", role, note: notes.join("\n") };
   }
@@ -151,13 +166,19 @@ export interface PlanInput {
   pacing?: Pacing;
   /** An area of the person's life Noa has not heard about yet, offered gently when there is an opening. */
   discover?: { name: string; hint: string } | null;
+  /** This turn's level-2 finding was already reported to the team in this call. */
+  teamAlreadyNotified?: boolean;
 }
 
 /** The goal for the next reply, with the rhythm rule appended to its instruction. */
 export function planGoal(p: PlanInput): Goal {
   const pacing = p.pacing ?? NO_PACING;
   // A reply that must not ask cannot carry a follow-up or a check-in question: plan it as plain conversation.
-  const resting = pacing.questionStreak >= MAX_QUESTION_STREAK || !!pacing.politeExit;
+  const flowing = p.state === "OPEN_CONVERSATION" || p.state === "DEEPENING";
+  const resting =
+    pacing.questionStreak >= MAX_QUESTION_STREAK || !!pacing.politeExit || !!pacing.wantsContent || !!pacing.closedTopic ||
+    // A follow-up from memory must not cut a story or a moving moment (שושנה, full pilot).
+    (flowing && pacing.initiative === "high");
   const goal = resting
     ? baseGoal({ ...p, pendingFollowUps: [], state: p.state === "CHECK_IN" ? "OPEN_CONVERSATION" : p.state })
     : baseGoal(p);
@@ -219,9 +240,14 @@ function baseGoal(p: PlanInput): Goal {
           : intent === "request_forget"
             ? " האדם גם ביקש לשכוח משהו: אשרי בקצרה שזה נמחק, בלי לחזור על התוכן."
             : "";
+    const confusionNote = p.safety?.categories.includes("confusion")
+      ? " האדם נשמע מבולבל: אל תתקני ואל תתווכחי, אל תתני משימות (למצוא, לקרוא, ללכת), דברי לאט ובפשטות, וחזרי לנושא מוכר ומרגיע שהוא אוהב."
+      : "";
     return {
       kind: "support_alert",
-      instruction: `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר, ורק אם היא באמת עוזרת.${also}`,
+      instruction: p.teamAlreadyNotified
+        ? `${name} עדיין במצב שדורש תשומת לב (${p.safety?.categories.join(", ")}). כבר אמרת בשיחה הזאת שמישהו מהצוות יצור קשר, והצוות כבר עודכן: אל תחזרי על זה. היי עדינה ונוכחת, בלי לאבחן ובלי עצות רפואיות.${confusionNote}${also}`
+        : `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות, פעם אחת, שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר, ורק אם היא באמת עוזרת.${confusionNote}${also}`,
     };
   }
 
@@ -263,6 +289,7 @@ function baseGoal(p: PlanInput): Goal {
       return {
         kind: "follow_up",
         instruction: `הגיבי למה שנאמר, ואז שאלי שאלת המשך אחת משיחה קודמת, בניסוח טבעי: "${p.pendingFollowUps[0]}"`,
+        followUp: p.pendingFollowUps[0],
       };
     }
     return {
@@ -282,6 +309,7 @@ function baseGoal(p: PlanInput): Goal {
   const fu = p.pendingFollowUps.length ? ` אם מתאים בטבעיות, אפשר לשאול: "${p.pendingFollowUps[0]}"` : "";
   return {
     kind: "converse",
+    followUp: p.pendingFollowUps[0],
     instruction: `שיחה טבעית בין שני אנשים: תגובה אמיתית למה שנאמר, ואז את ממשיכה את השיחה, בדרך כלל בשאלה חמה אחת על העולם של ${name}, או בעידוד, עצה טובה או משהו קטן משלך. לא לחזור על שאלות שכבר נשאלו בשיחה.${fu}`,
   };
 }

@@ -91,12 +91,27 @@ What broke, and the fix (in this PR):
 - "ערב רך" in a morning call; no continuity line for a grieving person. Fix: the call notes carry the part of day in Israel; the close goal adds a gentle continuity line when the person sounded lonely or sad.
 Not re-run after these fixes.
 
+## Full simulated pilot (9 December 2026) and its fixes
+
+`npm run sim -- --label full-pilot`: 8 elders, 2 calls each, before the fixes below. The account ran out of credit near the end: יעקב's 2nd call was cut, וולודיה's 2nd has no review, and the insights call failed (insights were written by hand from the 14 reviews). Overall 3.4/5 on a harder set. Warmth 4.2, relevance 4.1, engagement 3.6, annoyance 1.4, about 10 memory items learned per call (28 with שושנה). Continuity across calls works: the 2nd calls opened with what was said in the 1st. Good: שושנה 4.5/4, אסתר 4/4, חנה 4/4, וולודיה 4, ג'ורג' 4 in call 1. Weak: רבקה 2/2, ציון 2 in call 1 (3.5 in call 2), יעקב 3, ג'ורג' 3 in call 2.
+
+What broke, and the fix (approved by May, 10 December 2026):
+- Level-2 alert on every turn for רבקה's confusion (11 and 13 alerts in a call) and the team line repeated each time; the team line in the middle of ג'ורג''s joke. Fix: one alert per reason per call at level 2 (level 3 unchanged), the team line said once, and a confusion note (no correcting, no tasks, a soothing familiar topic). Documented in `04-safety-matrix.md`, with a new reviewer question 8.
+- יעקב and אסתר asked for Noa's own content and got more questions. Fix: `WANTS_CONTENT` → the next reply gives content, no question.
+- Back to feelings after a clear stop ("זה מה יש", "אל תתחילי") and the same worry every turn (שושנה's back). Fix: `CLOSES_TOPIC` → acknowledged and never reopened; closed topics listed in the call notes; one mention per worry.
+- A follow-up from memory cut שושנה's moving moment. Fix: no follow-up injected while the person is telling a story; `Goal.followUp` marks a follow-up as asked only when the goal carried it.
+- ציון hung up after 5 turns: the greeting counted in the streak, the forced quiet turn sounded like a goodbye, "אז זהו" read as a goodbye. Fix: the greeting is out of the streak; lead role breaks only after 5 questions (`LEAD_QUESTION_STREAK`); "אז זהו" is a polite goodbye.
+- "בדיוק היום, ביום ההולדת שלו" to חנה, days later. Fix: a prompt line against invented coincidences; temporary memory shows its age in the brief; the analysis gets the call date and never writes relative days into memory.
+- The simulation ran every call at the real hour and on the same day. Fix: `simClock`: the hour the situation names, 2 days between calls.
+Not re-run after these fixes.
+
 ## Key decisions and why
 
 - **The rhythm is a system rule, not only a prompt line.** The principle of the repo: the system handles the process. A prompt alone kept asking, because each goal asked for a question.
 - **Drop the question instead of falling back.** A fallback reply is generic and worse than a good reply minus its last sentence. Under 3 remaining words, the reply is kept as is.
 - **Thresholds 3 and 4** (first 2 and 3, raised after the trial). Questions are the default now, so the break comes later; a storyteller is never cut. Both are constants in `planner.ts`, to tune with the simulation.
 - **Getting to know is offered, not forced.** One area per call, rotating, only on a natural opening. The point is a relationship that deepens over calls, not a questionnaire.
+- **One alert per reason per call at level 2.** The team needs the finding once; repeating it floods them and frightens the person. Level 3 never deduplicates. The reviewer decides about known baseline conditions (question 8).
 - **Advice allowed, medicine not.** May's call: advice and encouragement enrich the relationship. The line stays at diagnosis, medication and deciding money or legal matters, which can harm.
 - **The engine decides the role, from words per turn and passive phrases.** Cheap, testable, no extra model call on the fast path. Thresholds 3, 15, 22 are constants in `initiative.ts`, to tune with the simulation. The first answer is ignored because it answers "is this a good time?".
 - **No role in support, check-in, follow-up.** Support must not change the topic; the others have a fixed job.
@@ -107,11 +122,11 @@ Not re-run after these fixes.
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 174 passing (143 before + 31 new)
+- Unit tests: 182 passing (143 before + 39 new)
 - Mock eval: 84/84
 - Mock simulation: 7 elders, 14 calls, report written; again with שושנה and ציון after the role change (שושנה got follow on every flowing turn). Plumbing only: the mock ignores rhythm and role
 - Real-model eval: not run (it costs money, waiting for a yes)
-- Real-model simulation: two trials on 3 elders (3.5, then 3.8 after the stance correction). Not re-run after the second trial's fixes
+- Real-model simulation: two trials on 3 elders (3.5, then 3.8) and a full pilot on 8 elders × 2 calls (3.4, cut short by credit). Not re-run after the full pilot's fixes
 
 ## Known limits
 
@@ -128,4 +143,6 @@ Not re-run after these fixes.
 - Fixed scenario lines cannot catch a conversation that feels forced. A person who reacts to Noa can.
 - Length is a bad proxy for initiative: polite people fill many words with nothing. Read phrases first.
 - Hebrew in JS regex: never `\b`; use `(?=\s|$)`.
+- Watch the API credit before a long run: the full pilot lost its last calls and its insights to an empty balance.
+- A simulation must control time: a real clock made Noa say "צהריים טובים" in a morning scene, and two calls on the same day hid how memory ages.
 - A correction can overshoot. "Too many questions" is fixed by better questions and timing, not by fewer questions. Read the transcripts with the owner before tuning further.

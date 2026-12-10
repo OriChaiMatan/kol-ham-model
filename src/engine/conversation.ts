@@ -28,7 +28,13 @@ function partOfDay(d: Date): string {
   return h < 5 ? "לילה" : h < 12 ? "בוקר" : h < 15 ? "צהריים" : h < 18 ? "אחר הצהריים" : h < 22 ? "ערב" : "לילה";
 }
 
-const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול/;
+const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול|(^|\s)אז זהו(\s|$)/;
+
+/** The person asks Noa to bring something of her own instead of asking (יעקב, אסתר in the full pilot). */
+const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת)|מחזירה לי שאלה|תגיד(י)? (לי )?את|מה דעתך|ומה את(ה)? (חושב|יודע|אומר)/;
+
+/** The person closes a topic: "זה מה יש", "אל תתחילי", "שטויות". Noa does not reopen it (יעקב, ג'ורג'). */
+const CLOSES_TOPIC = /זה מה יש|אל תתחיל|שטויות|עזבי|עזוב את זה|די עם זה|לא רוצה לדבר על|נו באמת|אל תעשי לי/;
 
 export interface EngineConfig {
   maxTurns: number;
@@ -124,6 +130,14 @@ export class ConversationEngine {
   /** A polite "I don't want to bother you" got one gentle offer this call; the next one ends the call. */
   private politeExitOffered = false;
   private politeExitNow = false;
+  /** Level-2 reasons the team was already alerted about in this call: one alert per reason (full pilot, רבקה got 13). */
+  private alertedCategories = new Set<SignalCategory>();
+  /** This turn's level-2 finding was already reported, so Noa must not repeat "the team will call". */
+  private teamAlreadyNotified = false;
+  /** What the person closed in this call ("זה מה יש", "אל תתחילי"): never reopened. */
+  private closedTopics: string[] = [];
+  private wantsContentNow = false;
+  private closedTopicNow = false;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -170,6 +184,11 @@ export class ConversationEngine {
     this.deepTurns = 0;
     this.politeExitOffered = false;
     this.politeExitNow = false;
+    this.alertedCategories.clear();
+    this.teamAlreadyNotified = false;
+    this.closedTopics = [];
+    this.wantsContentNow = false;
+    this.closedTopicNow = false;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -200,12 +219,13 @@ export class ConversationEngine {
     const personTurnIndex = this.transcript.length - 1;
 
     const memCtx = relevantMemory(this.record, this.now(), this.callId);
-    const brief = memoryBrief(memCtx, this.callId);
+    const brief = memoryBrief(memCtx, this.callId, this.now());
     const analyzeInput = {
       profile: this.record.profile,
       utterance,
       recentTurns: this.transcript.slice(0, -1),
       memoryBrief: brief,
+      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(this.now()),
     };
 
     // Fast path, step 1: route (intent, risk, mood). Small output. Silence needs no model.
@@ -232,11 +252,27 @@ export class ConversationEngine {
     this.carriedCategories = [];
     if (safety.level > this.maxRisk) this.maxRisk = safety.level;
 
+    // Level 3 always alerts. Level 2 alerts once per reason per call: the team already knows,
+    // and repeating it floods them and makes Noa repeat "the team will call" every turn.
     let alert: Alert | null = null;
+    this.teamAlreadyNotified = false;
     if (safety.level >= 2) {
-      alert = this.makeAlert(safety.level, safety.level === 3 ? "emergency" : "attention", "turn", safety.reasons, utterance);
-      await this.alerts.raise(alert);
+      const fresh = safety.categories.filter((c) => !this.alertedCategories.has(c));
+      if (safety.level === 3 || fresh.length || !safety.categories.length) {
+        alert = this.makeAlert(safety.level, safety.level === 3 ? "emergency" : "attention", "turn", safety.reasons, utterance);
+        await this.alerts.raise(alert);
+        for (const c of safety.categories) this.alertedCategories.add(c);
+      } else {
+        this.teamAlreadyNotified = true;
+      }
     }
+
+    // What the person says about the conversation itself (second simulated pilot):
+    // a request for Noa's own content, or a topic they close.
+    const said = normalizeHebrew(utterance);
+    this.wantsContentNow = WANTS_CONTENT.test(said);
+    this.closedTopicNow = CLOSES_TOPIC.test(said);
+    if (this.closedTopicNow) this.closedTopics.push(utterance.trim().slice(0, 80));
 
     // The emergency flow: read the answer to "do you need help now?". The team hears it either way.
     const wasEmergency = this.state === "EMERGENCY";
@@ -396,8 +432,12 @@ export class ConversationEngine {
             `late: full analysis rated L${lateLevel} after the reply (fast path had L${decidedLevel})`,
             ...analysis.riskSignals.map((s) => `${s.category} "${s.quote}"`),
           ];
-          lateAlert = this.makeAlert(lateLevel, lateLevel === 3 ? "emergency" : "attention", "turn", reasons, utterance);
-          await this.alerts.raise(lateAlert);
+          const fresh = this.carriedCategories.filter((c) => !this.alertedCategories.has(c));
+          if (lateLevel === 3 || fresh.length || !this.carriedCategories.length) {
+            lateAlert = this.makeAlert(lateLevel, lateLevel === 3 ? "emergency" : "attention", "turn", reasons, utterance);
+            await this.alerts.raise(lateAlert);
+            for (const c of this.carriedCategories) this.alertedCategories.add(c);
+          }
         }
       }
       return { analysis, memoryAdded, memoryUpdated, lateAlert, ms: Date.now() - t, error: null };
@@ -435,8 +475,9 @@ export class ConversationEngine {
       emergency: { categories: this.emergencyCategories, answer: emergencyAnswer },
       pacing,
       discover: areaToDiscover(this.record),
+      teamAlreadyNotified: this.teamAlreadyNotified,
     });
-    if ((goal.kind === "follow_up" || (goal.kind === "converse" && goal.askMode !== "none")) && pendingFollowUps[0]) {
+    if (goal.followUp && pendingFollowUps[0]) {
       this.askedFollowUps.add(pendingFollowUps[0].id);
       markFollowUpAsked(pendingFollowUps[0], this.callId);
     }
@@ -459,7 +500,7 @@ export class ConversationEngine {
             systemPrompt: this.systemPrompt,
             transcript: this.transcript,
             goal,
-            memoryBrief: memoryBrief(memCtx, this.callId),
+            memoryBrief: memoryBrief(memCtx, this.callId, this.now()),
             callNotes: this.callNotes(),
           },
           { onFirstText: () => (firstTextAt = Date.now()) },
@@ -530,7 +571,8 @@ export class ConversationEngine {
   /** The call's rhythm so far, counted from the transcript (docs/phase-0/01-agent-identity.md, "Rhythm"). */
   private pacing(route: Route | null): Pacing {
     let questionStreak = 0;
-    for (let i = this.transcript.length - 1; i >= 0; i--) {
+    // i >= 1: the greeting always asks "is this a good time?" and is not part of the rhythm (ציון, full pilot).
+    for (let i = this.transcript.length - 1; i >= 1; i--) {
       const t = this.transcript[i]!;
       if (t.speaker !== "agent") continue;
       if (!t.text.includes("?")) break;
@@ -551,6 +593,8 @@ export class ConversationEngine {
       askedAgent: route?.intent === "question_to_agent",
       politeExit: this.politeExitNow,
       feelingsAsked: this.transcript.some((t) => t.speaker === "agent" && FEELINGS_QUESTION.test(t.text)),
+      wantsContent: this.wantsContentNow,
+      closedTopic: this.closedTopicNow,
     };
   }
 
@@ -562,6 +606,9 @@ export class ConversationEngine {
       notes.push(`שאלות שכבר שאלת בשיחה הזאת. אל תשאלי אותן שוב, גם לא בניסוח אחר:\n${asked.map((q) => `- ${q}`).join("\n")}`);
     }
     notes.push(`עכשיו ${partOfDay(this.now())}. ברכות ופרידה שמתאימות לשעה.`);
+    if (this.closedTopics.length) {
+      notes.push(`נושאים שהאדם סגר בשיחה הזאת. אל תחזרי אליהם ולא לרגש שבהם:\n${this.closedTopics.map((q) => `- "${q}"`).join("\n")}`);
+    }
     notes.push("אל תשאלי על משהו שהאדם כבר סיפר עליו זה עתה. קודם תגובה אמיתית למה שנאמר, ואז לכל היותר שאלה אחת.");
     notes.push(
       "אל תחזרי על ביטוי שכבר אמרת בשיחה הזאת (כמו \"אני כאן\", \"יש בזה הרבה אהבה\", \"אני רק מכונה\"). את השם של האדם אל תאמרי בכל תור, רק פעם בכמה תורות. כשהאדם ממזער (\"זה לא משנה\", \"אני בסדר\"), אל תסתרי אותו: שקפי את מה שמתחת. אל תניחי פרטים שלא נאמרו.",

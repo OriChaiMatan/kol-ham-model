@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { MAX_QUESTION_STREAK, pacingFor, planGoal, type Initiative, type PlanInput } from "../src/engine/planner.js";
+import { LEAD_QUESTION_STREAK, MAX_QUESTION_STREAK, pacingFor, planGoal, type Initiative, type PlanInput } from "../src/engine/planner.js";
 import { measureInitiative, readTurn } from "../src/engine/initiative.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -96,7 +96,8 @@ describe("role: lead or follow", () => {
     expect(planGoal({ ...base, pacing: pace(0) }).role).toBe("blend");
   });
   it("after a streak of questions, Noa gives something instead of asking", () => {
-    const g = planGoal({ ...base, pacing: pace(MAX_QUESTION_STREAK, false, 0, "low") });
+    expect(planGoal({ ...base, pacing: pace(MAX_QUESTION_STREAK, false, 0, "low") }).askMode).not.toBe("none");
+    const g = planGoal({ ...base, pacing: pace(LEAD_QUESTION_STREAK, false, 0, "low") });
     expect(g.askMode).toBe("none");
     expect(g.instruction).toContain("תני משהו במקום לשאול");
   });
@@ -231,5 +232,80 @@ describe("after the second trial", () => {
   });
   it("lead never asks open tell-me questions", () => {
     expect(planGoal({ ...base, pacing: pace(0, false, 0, "low") }).instruction).toContain("בלי שאלות פתוחות");
+  });
+});
+
+describe("after the full pilot", () => {
+  let dir: string;
+  afterEach(async () => dir && (await rm(dir, { recursive: true, force: true })));
+  const newEngine = async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "kolham-pilot-"));
+    const alerts = new MemoryAlertSink();
+    const engine = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), alerts, { maxTurns: 30 });
+    await engine.startCall("rachel");
+    return { engine, alerts };
+  };
+
+  it("alerts the team once per reason in a call, and Noa says it once", async () => {
+    const { engine, alerts } = await newEngine();
+    await engine.personSays("כן, יש לי זמן");
+    const first = await engine.personSays("לא אכלתי כבר יומיים");
+    expect(first.goal.kind).toBe("support_alert");
+    expect(first.goal.instruction).toContain("פעם אחת");
+    const second = await engine.personSays("אני כמעט לא אוכלת כלום");
+    expect(alerts.alerts.filter((a) => a.level === 2).length).toBe(1);
+    expect(second.goal.instruction).toContain("אל תחזרי על זה");
+  });
+
+  it("a request for Noa's own content gets content, not a question", () => {
+    const g = planGoal({ ...base, pacing: { ...pace(0), wantsContent: true } });
+    expect(g.askMode).toBe("none");
+    expect(g.instruction).toContain("תני ידע");
+  });
+
+  it("a closed topic is not reopened, and no follow-up is pulled in", () => {
+    const g = planGoal({ ...base, pendingFollowUps: ["איך הברך?"], pacing: { ...pace(0), closedTopic: true } });
+    expect(g.instruction).toContain("סגר את הנושא");
+    expect(g.followUp).toBeUndefined();
+  });
+
+  it("a storyteller is not cut by a follow-up from memory", () => {
+    expect(planGoal({ ...base, pendingFollowUps: ["איך היה הביקור?"], pacing: pace(0, false, 0, "high") }).followUp).toBeUndefined();
+    expect(planGoal({ ...base, pendingFollowUps: ["איך היה הביקור?"], pacing: pace(0) }).followUp).toBe("איך היה הביקור?");
+  });
+
+  it("the greeting's question does not count in the streak", async () => {
+    const { engine } = await newEngine();
+    const r = await engine.personSays("כן, אפשר");
+    expect(r.pacing.questionStreak).toBe(0);
+  });
+
+  it("detects content requests and closed topics in the person's words", async () => {
+    const { engine } = await newEngine();
+    await engine.personSays("כן, אפשר");
+    expect((await engine.personSays("ואת, מה את יודעת על זה בעצם, חוץ מלשאול?")).pacing.wantsContent).toBe(true);
+    expect((await engine.personSays("שטויות, זה מה יש, אל תתחילי איתי")).pacing.closedTopic).toBe(true);
+  });
+
+  it("temporary memory carries its age, so an old 'today' is not today", async () => {
+    const { memoryBrief } = await import("../src/memory/engine.js");
+    const m = { id: "1", kind: "temporary", category: "event", text: "יום ההולדת של אברהם", followUp: null, sourceCallId: "old", createdAt: "2026-12-01T10:00:00Z", expiresAt: null, confidence: 1, status: "active" } as never;
+    const brief = memoryBrief({ permanent: [], temporary: [m], followUps: [], avoidTopics: [] } as never, "now", new Date("2026-12-04T10:00:00Z"));
+    expect(brief).toContain("לפני 3 ימים");
+  });
+});
+
+describe("simulation clock", () => {
+  it("runs each call at the hour its situation names, two days apart", async () => {
+    const { simClock, hourFor } = await import("../src/sim/run.js");
+    expect(hourFor("בוקר רגיל, חזר מבית הכנסת")).toBe(9.5);
+    expect(hourFor("אחר הצהריים. הנכד התקשר")).toBe(16);
+    const base = new Date("2026-12-10T17:00:00Z");
+    const hourIL = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(d));
+    const c1 = simClock("בוקר", 0, base)();
+    const c2 = simClock("ערב", 1, base)();
+    expect(hourIL(c1)).toBe(9);
+    expect(hourIL(c2)).toBe(19);
+    expect(Math.round((c2.getTime() - c1.getTime()) / 864e5)).toBe(2);
   });
 });

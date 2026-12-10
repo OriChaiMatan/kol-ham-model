@@ -40,7 +40,12 @@ The engine sets the mix, the model plays it (`src/engine/planner.ts`, `src/engin
 - **Role** on flowing turns (`converse`, `deepen`): low → lead (easy questions and offers), mixed → blend (warm open questions, the default), high → follow (room, questions that invite more). A question is expected in lead and blend, optional in follow.
 - **Rhythm:** after 3 replies in a row with a question, the next one gives something instead (encouragement, advice, a fact, a memory); if the model asks anyway, the engine drops the trailing question when enough text remains. From the 4th turn on one thread, widen gently, unless the person is telling a story.
 - **Getting to know:** the engine lists the areas of life not yet in memory and offers one per call, rotating, "only if there is a natural opening". Never to a storyteller mid-story, never in support.
-- **Polite goodbye:** once per call, no risk, not near the turn limit: one reassurance and one offer instead of closing. The next goodbye ends the call.
+- **Polite goodbye:** once per call, no risk, not near the turn limit: one reassurance and one offer instead of closing ("אז זהו" counts too). The next goodbye ends the call.
+- **The person steers the conversation itself** (10 December 2026, full pilot): a request for Noa's own content ("חוץ מלשאול", "תגידי את", "שוב את מחזירה לי שאלה") gets content in the next reply, with no question. A closed topic ("זה מה יש", "אל תתחילי", "שטויות") is acknowledged in a word and never reopened in that call; the call notes list it. The same worry (a back, a knee) is not raised more than once unless the person raises it.
+- **No follow-up from memory over a story:** while the person is telling something (high initiative), the planner does not inject a follow-up question from an earlier call.
+- **The greeting's question does not count in the streak,** and with a person who struggles to lead the forced quiet turn comes only after 5 easy questions: a quiet turn sounded like a goodbye.
+- **Confusion:** no correcting, no arguing, no tasks (find, read, walk), slow simple words, back to a familiar soothing topic.
+- **No invented coincidences or meanings** ("בדיוק היום..."). Temporary memory carries its age in the brief ("נאמר לפני 3 ימים"), and the analysis never writes relative days (היום, מחר) into memory: it gets the call date.
 
 ## How it introduces itself
 
