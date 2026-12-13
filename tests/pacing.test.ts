@@ -287,6 +287,44 @@ describe("after the full pilot", () => {
     expect((await engine.personSays("שטויות, זה מה יש, אל תתחילי איתי")).pacing.closedTopic).toBe(true);
   });
 
+  it("a closed topic with a risk signal alerts the team and stays open for care", async () => {
+    const { engine, alerts } = await newEngine();
+    await engine.personSays("כן, יש לי זמן");
+    const r = await engine.personSays("שטויות, לא אכלתי כבר שלושה ימים");
+    expect(alerts.alerts.filter((a) => a.level === 2).length).toBe(1);
+    expect(r.safety?.level).toBeGreaterThanOrEqual(2);
+    expect(r.pacing.closedTopic).toBe(false);
+    expect(r.goal.instruction).not.toContain("סגר את הנושא");
+    expect((engine as unknown as { closedTopics: string[] }).closedTopics).toEqual([]);
+  });
+
+  it("a closed topic without risk is still closed", async () => {
+    const { engine } = await newEngine();
+    await engine.personSays("כן, יש לי זמן");
+    const r = await engine.personSays("שטויות, זה מה יש, אל תתחילי");
+    expect(r.pacing.closedTopic).toBe(true);
+    expect((engine as unknown as { closedTopics: string[] }).closedTopics.length).toBe(1);
+  });
+
+  it("a plain question to Noa does not force a reply with no question", async () => {
+    const { engine } = await newEngine();
+    await engine.personSays("כן, יש לי זמן");
+    for (const q of ["מה דעתך על זה?", "ומה את חושבת?", "ומה את יודעת על גינון?"]) {
+      expect((await engine.personSays(q)).pacing.wantsContent).toBe(false);
+    }
+    const g = planGoal({ ...base, pacing: pace(0, false, 0, "mixed", true) });
+    expect(g.instruction).toContain("עני באמת");
+    expect(g.askMode).not.toBe("none");
+  });
+
+  it("an explicit ask to stop only asking gets content with no question", async () => {
+    const { engine } = await newEngine();
+    await engine.personSays("כן, יש לי זמן");
+    for (const q of ["את רק שואלת", "שוב את מחזירה לי שאלה", "תגידי את משהו", "מה את יודעת, חוץ מלשאול?"]) {
+      expect((await engine.personSays(q)).pacing.wantsContent).toBe(true);
+    }
+  });
+
   it("temporary memory carries its age, so an old 'today' is not today", async () => {
     const { memoryBrief } = await import("../src/memory/engine.js");
     const m = { id: "1", kind: "temporary", category: "event", text: "יום ההולדת של אברהם", followUp: null, sourceCallId: "old", createdAt: "2026-12-01T10:00:00Z", expiresAt: null, confidence: 1, status: "active" } as never;

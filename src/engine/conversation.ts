@@ -30,8 +30,12 @@ function partOfDay(d: Date): string {
 
 const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח יש לך (עוד|הרבה)|את בטח עסוקה|לא אגזול|(^|\s)אז זהו(\s|$)/;
 
-/** The person asks Noa to bring something of her own instead of asking (יעקב, אסתר in the full pilot). */
-const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת)|מחזירה לי שאלה|תגיד(י)? (לי )?את|מה דעתך|ומה את(ה)? (חושב|יודע|אומר)/;
+/**
+ * The person explicitly asks Noa to stop only asking and bring something of her own (יעקב, אסתר in the full pilot).
+ * A plain question to Noa ("מה דעתך", "ומה את חושבת") is not this: it is askedAgent, answered with content
+ * first, and Noa may still ask (PR #6 review).
+ */
+const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת)|מחזירה לי שאלה|תגיד(י)? (לי )?(את|אתה) משהו|תגיד(י)? (לי )?משהו משלך/;
 
 /** The person closes a topic: "זה מה יש", "אל תתחילי", "שטויות". Noa does not reopen it (יעקב, ג'ורג'). */
 const CLOSES_TOPIC = /זה מה יש|אל תתחיל|שטויות|עזבי|עזוב את זה|די עם זה|לא רוצה לדבר על|נו באמת|אל תעשי לי/;
@@ -271,7 +275,9 @@ export class ConversationEngine {
     // a request for Noa's own content, or a topic they close.
     const said = normalizeHebrew(utterance);
     this.wantsContentNow = WANTS_CONTENT.test(said);
-    this.closedTopicNow = CLOSES_TOPIC.test(said);
+    // A topic closed with a risk signal ("שטויות, לא אכלתי כבר שלושה ימים") stays open for care:
+    // the team is alerted, and Noa may come back to it gently. Only risk-free topics are closed (PR #6 review).
+    this.closedTopicNow = safety.level < 2 && CLOSES_TOPIC.test(said);
     if (this.closedTopicNow) this.closedTopics.push(utterance.trim().slice(0, 80));
 
     // The emergency flow: read the answer to "do you need help now?". The team hears it either way.

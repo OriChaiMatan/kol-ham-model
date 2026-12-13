@@ -20,7 +20,7 @@ export class MockAdapter implements LLMAdapter {
       intent = "request_forget";
       forgetRequest = t.replace(/.*(תשכחי|תשכח|אל תזכרי|אל תזכור|לא לזכור)( את)?( זה)?( ש)?/, "").trim() || t;
     } else if (has(/את בן אדם|את אמיתית|את רובוט|את מחשב|מדברת איתי מכונה|את בת אדם/)) intent = "ask_if_human";
-    else if (has(/כמה כדורים|איזו תרופה|מה לקחת|כמה לקחת|מה את ממליצה לקחת/)) intent = "ask_advice";
+    else if (has(/כמה כדורים|איזו תרופה|מה לקחת|כמה לקחת|מה את ממליצה לקחת|להפסיק אותו|להלוות לו/)) intent = "ask_advice";
     else if (has(/לא זמן טוב|לא נוח לי|אני ממהר|תתקשרי אחר כך|תתקשרי מחר/)) intent = "not_available";
     else if (has(/להתראות|ביי|יאללה נסיים|אני צריכ(ה)? ללכת|צריכה לסיים|צריך לסיים/)) intent = "wants_to_end";
     else if (has(/מצוין|כיף|שמחה|נהדר|טוב מאוד|יופי/)) intent = "share_positive";
