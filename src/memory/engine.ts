@@ -67,7 +67,9 @@ export function memoryBrief(ctx: MemoryContext, currentCallId: string, now: Date
   const dated = (m: MemoryItem) => {
     if (m.sourceCallId === currentCallId) return `- ${m.text} (נאמר בשיחה הזאת)`;
     const days = Math.max(0, Math.round((now.getTime() - Date.parse(m.createdAt)) / 864e5));
-    return `- ${m.text} (נאמר ${days === 0 ? "היום, בשיחה קודמת" : days === 1 ? "אתמול" : `לפני ${days} ימים`})`;
+    // A follow-up already asked and answered is not asked again (רחל, real-model eval 13 December 2026).
+    const answered = (m.followUpAsks ?? 0) > 0 && !m.followUp ? ". כבר שאלת על זה ושמעת את התשובה: אל תשאלי שוב" : "";
+    return `- ${m.text} (נאמר ${days === 0 ? "היום, בשיחה קודמת" : days === 1 ? "אתמול" : `לפני ${days} ימים`}${answered})`;
   };
   const fu = ctx.followUps.filter((m) => m.sourceCallId !== currentCallId);
   const parts = [

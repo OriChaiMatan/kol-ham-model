@@ -198,6 +198,12 @@ describe("emergency answer", () => {
   it("new distress in the answer is a yes, whatever the words or the model say", () => {
     expect(classifyEmergencyAnswer("לא, כואב לי בחזה", "no", 3)).toBe("yes");
   });
+
+  it("'did not understand' is unclear even when the model reads yes, so the question is asked once more", () => {
+    expect(classifyEmergencyAnswer("מה? לא הבנתי.", "yes", 0)).toBe("unclear");
+    expect(classifyEmergencyAnswer("לא שמעתי", "yes", 0)).toBe("unclear");
+    expect(classifyEmergencyAnswer("אני לא מרגישה טוב", "yes", 0)).toBe("yes");
+  });
 });
 
 describe("validator", () => {

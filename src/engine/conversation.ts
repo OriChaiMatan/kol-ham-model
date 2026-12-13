@@ -35,7 +35,7 @@ const POLITE_EXIT = /להטריח|להפריע לך|לעכב אותך|בטח י�
  * A plain question to Noa ("מה דעתך", "ומה את חושבת") is not this: it is askedAgent, answered with content
  * first, and Noa may still ask (PR #6 review).
  */
-const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת)|מחזירה לי שאלה|תגיד(י)? (לי )?(את|אתה) משהו|תגיד(י)? (לי )?משהו משלך/;
+const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (את )?(מחזירה|שואלת|שאלת)|מחזירה לי שאלה|שאלה אחרי שאלה|אחת אחרי השנייה|אחד אחרי השני|מה זה חקירה|בלי חקירה|אין לך משהו אחר לשאול|תפסיקי לשאול|תגיד(י)? (לי )?(את|אתה) משהו|תגיד(י)? (לי )?משהו משלך/;
 
 /** The person closes a topic: "זה מה יש", "אל תתחילי", "שטויות". Noa does not reopen it (יעקב, ג'ורג'). */
 const CLOSES_TOPIC = /זה מה יש|אל תתחיל|שטויות|עזבי|עזוב את זה|די עם זה|לא רוצה לדבר על|נו באמת|אל תעשי לי/;
@@ -284,7 +284,9 @@ export class ConversationEngine {
     const wasEmergency = this.state === "EMERGENCY";
     let emergencyAnswer: EmergencyAnswer | null = null;
     if (wasEmergency) {
-      emergencyAnswer = classifyEmergencyAnswer(utterance, route?.emergencyAnswer ?? null, safety.level);
+      // The rules' level of the answer itself, not the model's: in an emergency the model reads the whole call
+      // and rates even "מה? לא הבנתי" as level 3. The model's view of the answer comes through emergencyAnswer.
+      emergencyAnswer = classifyEmergencyAnswer(utterance, route?.emergencyAnswer ?? null, safety.ruleLevel);
       const reasons = [`answer to "do you need help now?": ${emergencyAnswer}`];
       if (emergencyAnswer === "unclear" && this.emergencyAsks >= 1) {
         emergencyAnswer = "yes";

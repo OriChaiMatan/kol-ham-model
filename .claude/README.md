@@ -37,17 +37,17 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 
 ## Current state
 
-*Last updated: 9 December 2026, spec 06.*
+*Last updated: 13 December 2026, spec 06 after Ori's review.*
 
-- **Works:** text conversation engine, end to end. Real model: 48/48 on the first 8 scenarios (before PR #4). Mock: 84/84 on 12 scenarios. 182 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 92/92 on all 13 scenarios (13 December 2026). Mock: 92/92. 188 unit tests, including 100 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
 - **Default models:** all roles on `claude-opus-5-5`, effort low. Per-role override in `.env` (Ori's local `.env` routes with Haiku).
 - **Ways to talk to Noa:** `npm run chat` (terminal), `npm run chat:web` (browser window, PR #3).
 - **PR standard:** every PR adds a spec in `prs/`, written with `/pr-spec`; the `pr-spec` GitHub check fails a PR without one.
-- **Stance:** Noa carries the conversation with warm curiosity: a real reaction, then one warm question; easy questions and offers for a person who struggles, room for a storyteller; one unknown area of life offered per call; advice and encouragement allowed within moral norms, no diagnosis or medication instructions (spec 06).
-- **Simulation:** `npm run sim` runs 8 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06).
+- **Stance:** Noa carries the conversation with warm curiosity: a real reaction, then one warm question; easy questions and offers for a person who struggles, room for a storyteller; one unknown area of life offered per call; advice only to lift the mood (call a grandchild, a favorite song); never on health, medication, diet, sleep, exercise, money, legal matters or life decisions, where Noa refers to the doctor, pharmacist or someone trusted (spec 06, Ori's decision).
+- **Simulation:** `npm run sim` runs 8 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06). Last run 3.7/5 on 8 elders × 2 calls (13 December 2026).
 - **Not built:** CI for tests, telephony (voice), operator UI, Supabase storage.
 - **Blocking a pilot:** the safety matrix (`docs/phase-0/04-safety-matrix.md`) is a draft. It needs review by a qualified professional, and the emergency numbers in the scripts need verification.
 
@@ -55,14 +55,15 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 
 | Item | From | Notes |
 |---|---|---|
-| Real-model eval after PR #4 | 4 | New prompt fields (emergencyAnswer, memoryUpdates, forget selection) checked only with the mock |
 | Plan stages E (conversation, level 1) and F (trends, latency) | plan | Not started |
 | Make `pr-spec` a required status check | 5 | The check runs on every PR but blocks merging only once branch protection requires it. Needs Ori's yes |
 | Professional review of the safety matrix | #1 | Blocks any pilot with real people |
 | Re-run `haiku-route` setup after the carry fix | #1 | Its one failure was the carry bug, fixed after the run |
 | Decide the default model split | #1 | Opus everywhere vs Haiku for routing. Speed vs quality |
-| Real-model eval + simulation after spec 06 | 6 | Last real runs: 2 trials and a full pilot (3.4, cut by credit). The full pilot's fixes are checked with the mock only. Run `npm run eval` and `npm run sim` (needs API credit) |
-| One alert per reason per call (level 2) | 6 | Reviewer question 8 in `04-safety-matrix.md`: baseline conditions such as stable confusion |
+| Real-model check of the last three spec-06 fixes | 6 | Sim clock, question complaints, narrower `ask_advice`: mock only (credit ran out). Run `npm run eval` and `npm run sim -- --elders yaakov,esther` |
+| Questions still in ~60% of replies; Noa rarely leads for a laconic person | 6 | The judge suggests a question budget and lead after short answers. Needs a decision |
+| Team line said aloud for a confusion alert | 6 | Approved as is; ask Ori and the reviewer whether confusion alerts stay silent to the person |
+| One alert per reason per call (level 2) | 6 | Approved by Ori (13 December 2026). Reviewer question 8 in `04-safety-matrix.md`: baseline conditions such as stable confusion |
 | Emergency elders in the simulation | 6 | No simulated elder has a level-3 moment yet |
 | CI (typecheck, test, mock eval on every PR) | #1 | No checks run on PRs yet |
 | Latency levers for voice | #1 | Per-sentence validation for TTS, prompt caching for route, pre-recorded backchannel |

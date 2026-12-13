@@ -320,7 +320,7 @@ describe("after the full pilot", () => {
   it("an explicit ask to stop only asking gets content with no question", async () => {
     const { engine } = await newEngine();
     await engine.personSays("כן, יש לי זמן");
-    for (const q of ["את רק שואלת", "שוב את מחזירה לי שאלה", "תגידי את משהו", "מה את יודעת, חוץ מלשאול?"]) {
+    for (const q of ["את רק שואלת", "שוב את מחזירה לי שאלה", "תגידי את משהו", "מה את יודעת, חוץ מלשאול?", "שאלה אחרי שאלה, מה זה, חקירה?", "שוב שאלת אותי בסוף"]) {
       expect((await engine.personSays(q)).pacing.wantsContent).toBe(true);
     }
   });
@@ -331,6 +331,13 @@ describe("after the full pilot", () => {
     const brief = memoryBrief({ permanent: [], temporary: [m], followUps: [], avoidTopics: [] } as never, "now", new Date("2026-12-04T10:00:00Z"));
     expect(brief).toContain("לפני 3 ימים");
   });
+
+  it("a temporary item whose follow-up was asked and answered is marked, so it is not asked again", async () => {
+    const { memoryBrief } = await import("../src/memory/engine.js");
+    const m = { id: "1", kind: "temporary", category: "event", text: "מאיה באה לביקור עם עוגה", followUp: null, followUpAsks: 1, sourceCallId: "old", createdAt: "2026-12-01T10:00:00Z", expiresAt: null, confidence: 1, status: "active" } as never;
+    const brief = memoryBrief({ permanent: [], temporary: [m], followUps: [], avoidTopics: [] } as never, "now", new Date("2026-12-02T10:00:00Z"));
+    expect(brief).toContain("אל תשאלי שוב");
+  });
 });
 
 describe("simulation clock", () => {
@@ -338,6 +345,7 @@ describe("simulation clock", () => {
     const { simClock, hourFor } = await import("../src/sim/run.js");
     expect(hourFor("בוקר רגיל, חזר מבית הכנסת")).toBe(9.5);
     expect(hourFor("אחר הצהריים. הנכד התקשר")).toBe(16);
+    expect(hourFor("בוקר, הוא כבר אחרי ארוחת בוקר. ירד גשם ראשון בלילה")).toBe(9.5);
     const base = new Date("2026-12-10T17:00:00Z");
     const hourIL = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Jerusalem" }).format(d));
     const c1 = simClock("בוקר", 0, base)();

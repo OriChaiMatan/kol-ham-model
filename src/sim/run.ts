@@ -23,11 +23,14 @@ export interface RunOptions {
 
 /** Hour of the call in Israel, from the situation's words ("בוקר", "אחר הצהריים", "ערב"). */
 export function hourFor(situation: string): number {
-  if (/אחר הצהריים|אחה"צ/.test(situation)) return 16;
-  if (/צהריים/.test(situation)) return 12.5;
-  if (/ערב|לילה/.test(situation)) return 19.5;
-  if (/בוקר/.test(situation)) return 9.5;
-  return 11;
+  // The first time word wins: "בוקר, ... ירד גשם בלילה" is a morning call (יעקב, after-review run).
+  const words: [RegExp, number][] = [[/אחר הצהריים|אחה"צ/, 16], [/צהריים/, 12.5], [/ערב|לילה/, 19.5], [/בוקר/, 9.5]];
+  let best: { at: number; hour: number } | null = null;
+  for (const [re, hour] of words) {
+    const at = situation.search(re);
+    if (at >= 0 && (!best || at < best.at)) best = { at, hour };
+  }
+  return best?.hour ?? 11;
 }
 
 /**

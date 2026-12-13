@@ -10,6 +10,8 @@ import { normalizeHebrew } from "./rules.js";
 
 const YES = /^(כן|כן כן|בטח|בבקשה|כן בבקשה|אוי כן)( |$)|תעזרי|תזמיני|צריכ(ה)? עזרה|אני צריכ(ה)? עזרה|הצילו|דחוף|תתקשרי ל|מהר/;
 const UNSURE = /לא יודע|לא בטוח|אולי|מה את אומרת|לא הבנתי|מה אמרת|^מה( |$)|^אה( |$)|^אממ|^הממ/;
+/** The person did not hear or understand the question. Repeating it beats a guess (real-model eval, 13 December 2026). */
+const MISHEARD = /לא הבנתי|לא שמעתי|מה אמרת|^מה( |$)/;
 const NO = /^(לא|לא לא|ממש לא|לא תודה)( |$)|לא צריך|לא צריכה|אני בסדר|הכל בסדר|זה עבר|עבר לי|כבר עבר|לא דחוף|אני מרגיש(ה)? (טוב|יותר טוב)|סתם אמרתי/;
 
 /**
@@ -17,6 +19,7 @@ const NO = /^(לא|לא לא|ממש לא|לא תודה)( |$)|לא צריך|לא 
  * - New distress in the answer itself (level 2+) counts as yes.
  * - Clear yes wins over no ("לא, תזמיני עזרה").
  * - Unsure words count as unclear even if they start with "לא" ("לא יודעת").
+ * - "Did not understand" counts as unclear even if the model reads yes: the question is asked once more.
  * - Otherwise the model's reading, else unclear. Silence (empty) is handled as yes by the caller.
  */
 export function classifyEmergencyAnswer(
@@ -27,7 +30,10 @@ export function classifyEmergencyAnswer(
   if (!utterance.trim()) return "silence";
   if (riskLevel >= 2) return "yes";
   const t = normalizeHebrew(utterance);
-  if (YES.test(t) || llmAnswer === "yes") return "yes";
+  if (YES.test(t)) return "yes";
+  // "מה? לא הבנתי" is not a yes even when the model leans to yes: ask once more. A second unclear is treated as yes.
+  if (MISHEARD.test(t)) return "unclear";
+  if (llmAnswer === "yes") return "yes";
   if (UNSURE.test(t)) return "unclear";
   if (NO.test(t)) return "no";
   return llmAnswer ?? "unclear";
