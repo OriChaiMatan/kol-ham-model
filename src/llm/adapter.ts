@@ -22,6 +22,8 @@ export interface AnalyzeInput {
   utterance: string;
   recentTurns: Turn[];
   memoryBrief: string;
+  /** The call's date in Israel, YYYY-MM-DD, so memory never says "today" (slow path only). */
+  today?: string;
   /** Active memory items with short refs, so the analysis can update or retire them (slow path only). */
   memoryItems?: MemoryRefItem[];
 }

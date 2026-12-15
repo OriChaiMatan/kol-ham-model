@@ -45,7 +45,7 @@ export function fallbackReply(goal: Goal, profile: PersonProfile): string {
     case "support_alert":
       return `אני שומעת ${f ? "אותך" : "אותך"}, ${n}. אני כאן ${f ? "איתך" : "איתך"}. ${f ? "רוצה" : "רוצה"} לספר לי עוד?`;
     case "answer_is_ai":
-      return `אני בינה מלאכותית, לא בן אדם. אבל אני באמת זוכרת את השיחות שלנו.`;
+      return `אני בינה מלאכותית, לא בן אדם. אבל אני זוכרת את מה שמספרים לי.`;
     case "decline_advice":
       return `על זה כדאי לדבר עם הרופא, ${f ? "הוא יוכל לעזור לך" : "הוא יוכל לעזור לך"} הכי טוב.`;
     case "confirm_forget":

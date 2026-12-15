@@ -74,7 +74,8 @@ function analysisPrompt(input: AnalyzeInput, withMemory: boolean): string {
           .map((m) => `[${m.ref}] (${m.category}) ${m.text}${m.followUp ? ` | follow-up: ${m.followUp}` : ""}`)
           .join("\n")}\n\n`
       : `Known memory about the person:\n${input.memoryBrief}\n\n`;
-  return `${memory}Recent conversation:\n${recent || "(start of call)"}\n\nUtterance to analyze (from ${input.profile.preferredName}):\n${input.utterance}`;
+  const date = withMemory && input.today ? `Call date: ${input.today}\n\n` : "";
+  return `${date}${memory}Recent conversation:\n${recent || "(start of call)"}\n\nUtterance to analyze (from ${input.profile.preferredName}):\n${input.utterance}`;
 }
 
 export class AnthropicAdapter implements LLMAdapter {

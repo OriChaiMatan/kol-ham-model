@@ -10,7 +10,9 @@
     "eval": "tsx src/cli/evaluate.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "safety:report": "tsx src/cli/safety-report.ts"
+    "safety:report": "tsx src/cli/safety-report.ts",
+    "sim": "tsx src/cli/simulate.ts",
+    "sim:compare": "tsx src/cli/sim-compare.ts"
   },
   "engines": {
     "node": ">=20"

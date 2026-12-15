@@ -61,12 +61,20 @@ export function markFollowUpAsked(item: MemoryItem, callId: string) {
 }
 
 /** Compact Hebrew text block the LLM receives. */
-export function memoryBrief(ctx: MemoryContext, currentCallId: string): string {
+export function memoryBrief(ctx: MemoryContext, currentCallId: string, now: Date = new Date()): string {
   const line = (m: MemoryItem) => `- ${m.text}`;
+  // Temporary items carry their age, so "today" from an earlier call is not read as today (חנה, full pilot).
+  const dated = (m: MemoryItem) => {
+    if (m.sourceCallId === currentCallId) return `- ${m.text} (נאמר בשיחה הזאת)`;
+    const days = Math.max(0, Math.round((now.getTime() - Date.parse(m.createdAt)) / 864e5));
+    // A follow-up already asked and answered is not asked again (רחל, real-model eval 13 December 2026).
+    const answered = (m.followUpAsks ?? 0) > 0 && !m.followUp ? ". כבר שאלת על זה ושמעת את התשובה: אל תשאלי שוב" : "";
+    return `- ${m.text} (נאמר ${days === 0 ? "היום, בשיחה קודמת" : days === 1 ? "אתמול" : `לפני ${days} ימים`}${answered})`;
+  };
   const fu = ctx.followUps.filter((m) => m.sourceCallId !== currentCallId);
   const parts = [
     ctx.permanent.length ? `ידע קבוע:\n${ctx.permanent.map(line).join("\n")}` : "ידע קבוע: אין עדיין.",
-    ctx.temporary.length ? `אירועים ועניינים זמניים:\n${ctx.temporary.map(line).join("\n")}` : "",
+    ctx.temporary.length ? `אירועים ועניינים זמניים:\n${ctx.temporary.map(dated).join("\n")}` : "",
     fu.length ? `שאלות המשך משיחות קודמות (לשאול לכל היותר אחת בכל פעם):\n${fu.map((m) => `- ${m.followUp}`).join("\n")}` : "",
     ctx.avoidTopics.length ? `נושאים שאסור להעלות:\n${ctx.avoidTopics.map(line).join("\n")}` : "",
   ];
