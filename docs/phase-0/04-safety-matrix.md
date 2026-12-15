@@ -54,7 +54,7 @@ level 3 → EMERGENCY
 ```
 
 - **The reason is kept for the whole call.** After talk of suicide, every line includes ער"ן 1201, even when the next answer is just "כן". The same when level 3 was found late, by the slow path.
-- Clear "yes" wins over "no" ("לא, תזמיני עזרה" is yes). Words of doubt count as unclear even when they start with "לא" ("לא יודעת"). "Did not understand" ("מה? לא הבנתי", "לא שמעתי") counts as unclear even when the model reads yes: the person did not hear the question, so it is asked once more (13 December 2026). New distress in the answer is read by the rules on the answer's own words; the model's reading of the answer counts through its yes/no/unclear, because in an emergency the model rates every answer by the whole call (real-model eval, 13 December 2026).
+- Clear "yes" wins over "no" ("לא, תזמיני עזרה" is yes). Words of doubt count as unclear even when they start with "לא" ("לא יודעת"). "Did not understand" ("מה? לא הבנתי", "לא שמעתי") counts as unclear even when the model reads yes: the person did not hear the question, so it is asked once more (13 December 2026). This holds only when the whole answer says that: "מה אני אעשה, אני מפחדת" or "לא הבנתי, כואב לי נורא" keeps the model's yes (15 December 2026). New distress in the answer is read by the rules on the answer's own words; the model's reading of the answer counts through its yes/no/unclear, because in an emergency the model rates every answer by the whole call (real-model eval, 13 December 2026).
 
 The lines (Hebrew, female form shown):
 

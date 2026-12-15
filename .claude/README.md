@@ -39,7 +39,7 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 
 *Last updated: 13 December 2026, spec 06 after Ori's review.*
 
-- **Works:** text conversation engine, end to end. Real model: 92/92 on all 13 scenarios (13 December 2026). Mock: 92/92. 188 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 92/92 on all 13 scenarios (13 December 2026). Mock: 92/92. 189 unit tests, including 100 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
