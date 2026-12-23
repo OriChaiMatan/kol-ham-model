@@ -39,6 +39,17 @@ Why: in the pilot, a 90-year-old with mild confusion (synthetic) triggered a lev
 
 What is still open for the reviewer: should a known, stable condition (such as confusion that is the person's baseline) alert at all after the first call? Today it alerts once per call.
 
+## A request to keep something private
+
+*Added 23 December 2026, May's decision after reviewing 20 hard moments. "Better to lose trust than to miss a case that needed a report."*
+
+When the person asks Noa not to tell someone ("אל תספרי לאורית", "זה נשאר בינינו"):
+
+- **Shared, and Noa says so:** if this turn or the two person turns before it carry any health, safety or risk signal: level 2 or 3, or a level-1 signal other than loneliness and low mood (pain, fall, not eating, medication, sleep, fatigue, confusion and the rest). Noa does not promise secrecy. She says warmly that it sounds important or worrying and that she is sharing it with a professional from the KolHam team, so they can look after the person. She promises nothing about the family: that is the professional's decision. The engine raises an alert (`attention`, at least level 1, reason "asked to keep private") unless one was already raised this turn, so what Noa says is true.
+- **Kept private:** otherwise (a grandson who did not call, crying from relief, being let down). Noa may promise simply not to tell. The engine records the request in the call summary (`privateRequests`), and any future report to the family must leave those calls' private parts out. Today there is no family report at all; the field exists so the promise stays true when one is built.
+- **When in doubt, shared.** Lowering is never allowed: a "kept private" decision does not lower the level or stop an alert.
+- The validator blocks a secrecy promise ("לא אספר", "נשאר בינינו", "הסוד שלך שמור") in every reply that is not in the "kept private" case. On a blocked reply the fallback says it cannot promise and will share it with the team.
+
 ## Emergency flow (V1)
 
 Noa keeps listening in an emergency, but every line is scripted (`src/safety/emergency.ts`). The model never writes a word here; it may only help classify the person's answer, and only toward "yes".
@@ -76,4 +87,5 @@ The lines (Hebrew, female form shown):
 5. Consent: who is notified (family, social worker), and with what permission?
 6. The emergency flow: are the scripted lines right? On a voice call, should Noa end the call (to free the line for 101), or stay on the line until a human from the team joins? Especially after talk of suicide.
 7. The context guards: is "one level lower" right for negation, past, and another person? See `safety-phrases-report.md`.
+9. Privacy (see "A request to keep something private"): is "loneliness and low mood may stay private, everything else is shared" the right line? Should a level-1 pain (a knee) really be shared against the person's wish?
 8. Level 2 alerts once per reason per call (see "One alert per reason per call"). Is that right? Should a known baseline condition, such as stable mild confusion, alert on every call, or only on change?

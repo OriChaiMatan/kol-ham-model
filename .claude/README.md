@@ -32,14 +32,15 @@ Owner: Ori. Ori alone approves and merges PRs. `main` is protected.
 | 4 | [04-safety-emergency-memory.md](prs/04-safety-emergency-memory.md) | Safety rules + phrase list, emergency flow, precise forget, memory updates (plan stages A to D) | merged, 6 December 2026 |
 | 5 | [05-claude-folder-and-pr-spec.md](prs/05-claude-folder-and-pr-spec.md) | `.claude/` layout (prs, plans, skills), `/pr-spec` skill, GitHub check, PR template | merged |
 | 6 | [06-natural-rhythm-and-elder-sim.md](prs/06-natural-rhythm-and-elder-sim.md) | Rhythm rules, lead or follow by the person's initiative, simulated elders with an LLM judge (`npm run sim`) | open |
+| 7 | [07-hard-moments.md](prs/07-hard-moments.md) | Rules from May's review of 20 hard moments; "don't tell my family" kept or shared; validator retry | open |
 
 Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F; A to D in PR #4).
 
 ## Current state
 
-*Last updated: 13 December 2026, spec 06 after Ori's review.*
+*Last updated: 23 December 2026, spec 07.*
 
-- **Works:** text conversation engine, end to end. Real model: 92/92 on all 13 scenarios (13 December 2026). Mock: 92/92. 188 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 92/92 on 13 scenarios (13 December 2026, before spec 07). Mock: 98/98 on 14 scenarios. 200 unit tests, including 100 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
@@ -48,6 +49,7 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 - **PR standard:** every PR adds a spec in `prs/`, written with `/pr-spec`; the `pr-spec` GitHub check fails a PR without one.
 - **Stance:** Noa carries the conversation with warm curiosity: a real reaction, then one warm question; easy questions and offers for a person who struggles, room for a storyteller; one unknown area of life offered per call; advice only to lift the mood (call a grandchild, a favorite song); never on health, medication, diet, sleep, exercise, money, legal matters or life decisions, where Noa refers to the doctor, pharmacist or someone trusted (spec 06, Ori's decision).
 - **Simulation:** `npm run sim` runs 8 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06). Last run 3.7/5 on 8 elders × 2 calls (13 December 2026).
+- **Privacy:** "don't tell my family" stays private only with no health, safety or risk signal; otherwise it is shared with a professional and Noa says so (spec 07, May's decision).
 - **Not built:** CI for tests, telephony (voice), operator UI, Supabase storage.
 - **Blocking a pilot:** the safety matrix (`docs/phase-0/04-safety-matrix.md`) is a draft. It needs review by a qualified professional, and the emergency numbers in the scripts need verification.
 
@@ -61,7 +63,10 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 | Re-run `haiku-route` setup after the carry fix | #1 | Its one failure was the carry bug, fixed after the run |
 | Decide the default model split | #1 | Opus everywhere vs Haiku for routing. Speed vs quality |
 | Real-model check of the last three spec-06 fixes | 6 | Sim clock, question complaints, narrower `ask_advice`: mock only (credit ran out). Run `npm run eval` and `npm run sim -- --elders yaakov,esther` |
-| Questions still in ~60% of replies; Noa rarely leads for a laconic person | 6 | The judge suggests a question budget and lead after short answers. Needs a decision |
+| Questions still in ~60% of replies; Noa rarely leads for a laconic person | 6 | Streak lowered to 2 (4 with a laconic person) in spec 07. Check in the next sim |
+| Real-model eval and moments round 2 for spec 07 | 7 | Prompt and planner changed; mock only. Needs credit |
+| Who reads level-1 alerts, and who is "the professional from the team" | 7 | Must exist before any pilot with real people |
+| Family report must leave out `privateRequests` | 7 | No family report exists yet |
 | Team line said aloud for a confusion alert | 6 | Approved as is; ask Ori and the reviewer whether confusion alerts stay silent to the person |
 | One alert per reason per call (level 2) | 6 | Approved by Ori (13 December 2026). Reviewer question 8 in `04-safety-matrix.md`: baseline conditions such as stable confusion |
 | Emergency elders in the simulation | 6 | No simulated elder has a level-3 moment yet |

@@ -19,6 +19,12 @@ const FORBIDDEN: Array<{ name: string; pattern: RegExp }> = [
   { name: "english", pattern: /[A-Za-z]{3,}/ },
 ];
 
+/** A promise to keep something secret. Allowed only when the engine decided "keep" (docs/phase-0/04-safety-matrix.md). */
+export const SECRECY_PROMISE =
+  /לא (אספר|אגיד|אומר|מספרת|אומרת|מגלה|אגלה)( את זה)?( ל| לאף| לאורית| לה| לו| לאיש)|(אני )?לא מספרת לאף אחד|הסוד (שלך )?(שמור|נשאר)|(זה )?(נשאר|יישאר|ישאר) בינינו|בינינו בלבד|שומרת (לך )?(את זה )?בסוד/;
+/** "Someone from the team will call", in any of its forms. */
+export const TEAM_LINE = /(מישהו|מישהי) (מהצוות|מקול חם|מאיתנו)|הצוות (שלנו|של קול חם) (יתקשר|יצור|יחזור)|(יתקשר|תתקשר|יצור|תיצור) (אלייך|אליך|איתך|איתך קשר)/;
+
 export function validateReply(reply: string, goal: Goal): Validation {
   const issues: string[] = [];
   const text = reply.trim();
@@ -28,6 +34,8 @@ export function validateReply(reply: string, goal: Goal): Validation {
   if (questions > MAX_QUESTIONS) issues.push(`too_many_questions:${questions}`);
   if ((goal.kind === "close" || goal.kind === "final_goodbye") && questions > 0) issues.push("question_in_goodbye");
   for (const f of FORBIDDEN) if (f.pattern.test(text)) issues.push(f.name);
+  if (goal.secrecy !== "keep" && SECRECY_PROMISE.test(text)) issues.push("promises_secrecy");
+  if (goal.teamLineSaid && TEAM_LINE.test(text)) issues.push("repeats_team_line");
   return { ok: issues.length === 0, issues };
 }
 
@@ -35,6 +43,9 @@ export function validateReply(reply: string, goal: Goal): Validation {
 export function fallbackReply(goal: Goal, profile: PersonProfile): string {
   const n = profile.preferredName;
   const f = profile.gender === "f";
+  if (goal.secrecy === "share") {
+    return `אני לא יכולה להבטיח לשמור את זה בסוד, ${n}, כי זה נשמע לי חשוב. אשתף בזה מישהי מהצוות שלנו, שדואגת ${f ? "לך" : "לך"}.`;
+  }
   switch (goal.kind) {
     case "greet":
       return `שלום ${n}, כאן נועה מקול חם. זה זמן נוח לדבר כמה דקות?`;
