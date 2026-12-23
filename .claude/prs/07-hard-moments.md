@@ -1,6 +1,6 @@
 # Spec 07: Hard moments, from May's review of 20 moments
 
-- **PR:** (link after it opens)
+- **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/7
 - **Branch:** `feat/moments-round-1` (built on `feat/natural-talk-and-elder-sim`, PR #6)
 - **Date:** 23 December 2026
 - **Status:** open
