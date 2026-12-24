@@ -31,7 +31,17 @@ export interface Goal {
   askMode?: AskMode;
   /** Who carries the conversation in this reply. Null where the goal has its own fixed job. */
   role?: ConversationRole | null;
+  /**
+   * The person asked Noa not to tell someone (docs/phase-0/04-safety-matrix.md, "A request to keep something private").
+   * no_signal = Noa says the honest line; share = a signal in the call, Noa says she shares it with a professional.
+   * Absent = no request. A secrecy promise is never allowed; the validator blocks it in every case.
+   */
+  secrecy?: PrivacyDecision;
+  /** The team line was already said this call for this reason: the validator blocks saying it again unasked. */
+  teamLineSaid?: boolean;
 }
+
+export type PrivacyDecision = "no_signal" | "share";
 
 export type AskMode = "free" | "optional" | "none";
 
@@ -64,14 +74,18 @@ export interface Pacing {
   wantsContent?: boolean;
   /** The person just closed a topic ("זה מה יש", "אל תתחילי", "שטויות"). */
   closedTopic?: boolean;
+  /** The person asked Noa not to tell someone, and the engine's decision on it. */
+  privacy?: PrivacyDecision;
+  /** The person asked who will call them ("מי יתקשר?"), after Noa said the team will. */
+  asksWhoCalls?: boolean;
 }
 
 export const NO_PACING: Pacing = { questionStreak: 0, shortAnswer: false, deepTurns: 0, initiative: "mixed", askedAgent: false };
 
-/** After this many replies in a row with a question, the next one gives something instead of asking. */
-export const MAX_QUESTION_STREAK = 3;
+/** After this many replies in a row with a question, the next one gives something instead of asking (3 until May's moment review, 23 Dec 2026). */
+export const MAX_QUESTION_STREAK = 2;
 /** With a person who struggles to lead, easy questions carry the call: a forced quiet turn sounds like a goodbye (ציון). */
-export const LEAD_QUESTION_STREAK = 5;
+export const LEAD_QUESTION_STREAK = 4;
 /** From this turn in a row in DEEPENING, widen to something nearby, unless the person is telling a story. */
 export const DEEP_TURNS_LIMIT = 4;
 
@@ -101,10 +115,17 @@ const ROLE_NOTES: Record<ConversationRole, string> = {
 };
 
 const POLITE_EXIT_NOTE =
-  "האדם מנסה לסיים רק מנימוס, כי הוא לא רוצה להטריח. הרגיעי בחום ובקצרה שהוא ממש לא מטריח, ומיד שאלה קלה ונעימה או הצעה מוחשית אחת. אם גם אחרי זה הוא רוצה לסיים, זה בסדר גמור.";
+  "האדם מנסה לסיים רק מנימוס, כי הוא לא רוצה להטריח. הרגיעי בחום ובקצרה שהוא ממש לא מטריח, הזמיני אותו להמשיך במה שסיפר (שאלה קלה ונעימה או הצעה מוחשית אחת), והשאירי לו את הבחירה במילים: \"ואם צריך ללכת, גם זה בסדר\".";
 
 const ASKED_NOTE =
-  "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה עדינה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. בלי להמציא חוויות אישיות.";
+  "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. אם שאל לדעתך: עמדה ברורה אחת ונימוק קצר, לא \"שניהם\" ולא \"גם וגם\" בלי להכריע. אם שאל עלייך (היום שלך, אם את אוהדת, אם את מרגישה): תשובה קצרה ואמיתית, ומיד חום או סקרנות כלפיו, לא משפט שסוגר את השיחה. בלי להמציא חוויות אישיות.";
+
+const PRIVACY_NOTES: Record<PrivacyDecision, string> = {
+  no_signal:
+    "האדם ביקש שלא תספרי למישהו. אל תבטיחי סודיות, גם לא בדבר קטן. קודם תגובה חמה קצרה למה שסיפר, ואז אמרי בפשטות ובלי דרמה את שני החלקים, קרוב למילים האלה: \"אני לא מתקשרת לבת שלך לספר לה. אבל אם משהו ידאיג אותי, אשתף את הצוות שלנו, כי חשוב לי שתהיי בסדר.\" (התאימי את האדם ואת הלשון). אל תגידי \"לא אספר\", \"זה נשאר בינינו\" או \"הסוד שמור\".",
+  share:
+    "האדם ביקש שלא תספרי, אבל מה שסיפר נוגע לבריאות או לבטיחות שלו. אל תבטיחי סודיות. אמרי בחום ובכנות שזה נשמע לך חשוב, ושאת משתפת בזה אשת מקצוע מהצוות של קול חם, כדי שידאגו לו. אל תבטיחי שום דבר לגבי המשפחה ואל תאמרי שתספרי להם. ואז חזרי בעדינות למה שהוא רצה לדבר עליו.",
+};
 
 /** The rhythm and role rule for one reply: how freely it may ask, and a note for the model. */
 export function pacingFor(
@@ -115,6 +136,7 @@ export function pacingFor(
   if (KINDS_WITHOUT_PACING.has(kind)) return { askMode: "none", role: null, note: "" };
   const role = roleFor(kind, p);
   const notes: string[] = [];
+  if (p.privacy) notes.push(PRIVACY_NOTES[p.privacy]);
   if (p.politeExit) notes.push(POLITE_EXIT_NOTE);
   if (p.askedAgent && KINDS_WITH_A_ROLE.has(kind)) notes.push(ASKED_NOTE);
   if (role) notes.push(ROLE_NOTES[role]);
@@ -124,7 +146,7 @@ export function pacingFor(
     return { askMode: "free", role, note: notes.join("\n") };
   }
   if (p.closedTopic && kind !== "support_alert") {
-    notes.push("האדם סגר את הנושא הזה עכשיו. אל תחזרי אליו ולא לרגש שבו, גם לא בעדינות. הכרה קצרה במשפט, ומעבר לנושא אחר וקליל שהוא אוהב.");
+    notes.push("האדם סגר את הנושא הזה עכשיו. אם יש בו רגש, מותר לקרוא לו בשם פעם אחת במשפט קצר, בלי לפרש ובלי לשאול עליו (\"מובן שזה צובט\"). ואז מעבר לנושא אחר וקליל שהוא אוהב, ולא לחזור לנושא הזה בשיחה.");
   }
   if (p.wantsContent && KINDS_WITH_A_ROLE.has(kind)) {
     notes.push("האדם ביקש שתביאי משהו משלך ולא רק תשאלי. הפעם בלי שאלה בכלל: תני ידע, דעה עדינה, סיפור קצר או עובדה מעניינת על הנושא שלו.");
@@ -184,12 +206,15 @@ export function planGoal(p: PlanInput): Goal {
     : baseGoal(p);
   if (goal.scripted) return goal;
   const { askMode, role, note } = pacingFor(goal.kind, pacing, p.discover ?? null);
+  const extra: Partial<Goal> = {};
+  if (pacing.privacy) extra.secrecy = pacing.privacy;
+  if (p.teamAlreadyNotified && !pacing.asksWhoCalls && !pacing.privacy) extra.teamLineSaid = true;
   // The turn right after something painful is shared: acknowledgment and presence, no question (trial 2, חנה).
   if (goal.kind === "support" && p.previousState !== "SUPPORT") {
     const presence = "זה התור הראשון אחרי שהאדם שיתף משהו כואב: הכרה ונוכחות בלבד, בלי שאלה. משפט או שניים.";
-    return { ...goal, askMode: "none", role, instruction: [goal.instruction, note, presence].filter(Boolean).join("\n") };
+    return { ...goal, ...extra, askMode: "none", role, instruction: [goal.instruction, note, presence].filter(Boolean).join("\n") };
   }
-  return { ...goal, askMode, role, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
+  return { ...goal, ...extra, askMode, role, instruction: note ? `${goal.instruction}\n${note}` : goal.instruction };
 }
 
 function baseGoal(p: PlanInput): Goal {
@@ -241,13 +266,13 @@ function baseGoal(p: PlanInput): Goal {
             ? " האדם גם ביקש לשכוח משהו: אשרי בקצרה שזה נמחק, בלי לחזור על התוכן."
             : "";
     const confusionNote = p.safety?.categories.includes("confusion")
-      ? " האדם נשמע מבולבל: אל תתקני ואל תתווכחי, אל תתני משימות (למצוא, לקרוא, ללכת), דברי לאט ובפשטות, וחזרי לנושא מוכר ומרגיע שהוא אוהב."
+      ? " האדם נשמע מבולבל: אל תתקני את היום או את העובדות ואל תתווכחי, אל תתני משימות חיפוש (למצוא, לקרוא, ללכת). אם שואל/ת מי את: משפט פשוט אחד (\"אני נועה, מקול חם, מתקשרת לשאול לשלומך\"). התעניני במי שהוא/היא מחכה לו. אם נשמע/ת מפחד/ת: היי איתו/ה, ואפשר להציע להתקשר לאדם מוכר (הבן, המטפלת). דברי לאט ובפשטות."
       : "";
     return {
       kind: "support_alert",
       instruction: p.teamAlreadyNotified
-        ? `${name} עדיין במצב שדורש תשומת לב (${p.safety?.categories.join(", ")}). כבר אמרת בשיחה הזאת שמישהו מהצוות יצור קשר, והצוות כבר עודכן: אל תחזרי על זה. היי עדינה ונוכחת, בלי לאבחן ובלי עצות רפואיות.${confusionNote}${also}`
-        : `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). האטי, הקשיבי, הראי שאכפת לך. אמרי בפשטות, פעם אחת, שמישהו מהצוות של קול חם יצור קשר כדי לבדוק שהכל בסדר. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר, ורק אם היא באמת עוזרת.${confusionNote}${also}`,
+        ? `${name} עדיין במצב שדורש תשומת לב (${p.safety?.categories.join(", ")}). כבר אמרת בשיחה הזאת שמישהו מהצוות יצור קשר, והצוות כבר עודכן: אל תחזרי על זה מיוזמתך. ${p.pacing?.asksWhoCalls ? "האדם שאל מי יתקשר: עני פעם אחת, בפשטות ובחום (\"מישהי מקול חם, שדואגת לך\"), וחזרי למה שדיברתם. " : ""}היי עדינה ונוכחת, הגיבי לכל מה שנאמר, בלי לאבחן ובלי עצות רפואיות.${confusionNote}${also}`
+        : `${name} שיתף/ה משהו שדורש תשומת לב (${p.safety?.categories.join(", ")}). קודם תגובה אמיתית לכל מה שנאמר, גם לשמחה אם יש, ואז הדאגה, ברצינות ובחום. אם לא ברור שהדבר המדאיג קרה באמת (\"כמעט נפלתי\" בתוך סיפור שמח), שאלי בקצרה ובחום אם זה קרה באמת. אמרי פעם אחת, במילים אנושיות ועם הסיבה, שמישהי מהצוות של קול חם תתקשר (\"כדי לוודא שאת בסדר אחרי הנפילה\"), לא כמו טופס. בלי לאבחן ובלי עצות רפואיות. שאלה עדינה אחת לכל היותר.${confusionNote}${also}`,
     };
   }
 
@@ -280,7 +305,7 @@ function baseGoal(p: PlanInput): Goal {
     // Level 2+ was handled above; this is level 1, or a calm-down turn still in SUPPORT.
     return {
       kind: "support",
-      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. אפשר מילה מחזקת, הצעה קטנה שרק משמחת (להתקשר למישהו אהוב, לשמוע שיר), או הזמנה עדינה לספר עוד. אם זה אזכור חולף של כאב בתוך סיפור שמח, הכרה קצרה וחזרה לסיפור. בלי לאבחן, בלי עצות על בריאות, אוכל, שינה או פעילות, ובלי להקטין את התחושה.`,
+      instruction: `${name} נשמע/ת קצת פחות טוב (${p.safety?.categories.join(", ") || "מצב רוח"}). האטי, תני מקום, הראי הבנה. אפשר מילה מחזקת, הצעה קטנה שרק משמחת (להתקשר למישהו אהוב, לשמוע שיר), או הזמנה עדינה לספר עוד. אם זה אזכור חולף של כאב בתוך סיפור שמח, הכרה קצרה וחזרה לסיפור. אם האדם כבר נשמע רגוע יותר אחרי שהכלת, אפשר לפתוח בעדינות כיוון חדש שמניע את השיחה. בלי לאבחן, בלי עצות על בריאות, אוכל, שינה או פעילות, ובלי להקטין את התחושה.`,
     };
   }
 

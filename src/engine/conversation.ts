@@ -11,7 +11,7 @@ import { decideRisk } from "../safety/engine.js";
 import { classifyEmergencyAnswer } from "../safety/emergency.js";
 import { buildSystemPrompt } from "../prompts/identity.js";
 import { conversationMachine, type ConvState } from "./machine.js";
-import { planGoal, type Goal, type Pacing } from "./planner.js";
+import { planGoal, type Goal, type Pacing, type PrivacyDecision } from "./planner.js";
 import { fallbackReply, validateReply, type Validation } from "./validator.js";
 import { dropTrailingQuestion, extractQuestions, wordCount } from "./style.js";
 import { measureInitiative } from "./initiative.js";
@@ -39,6 +39,24 @@ const WANTS_CONTENT = /חוץ מלשאול|רק (שואלת|שאלות)|שוב (
 
 /** The person closes a topic: "זה מה יש", "אל תתחילי", "שטויות". Noa does not reopen it (יעקב, ג'ורג'). */
 const CLOSES_TOPIC = /זה מה יש|אל תתחיל|שטויות|עזבי|עזוב את זה|די עם זה|לא רוצה לדבר על|נו באמת|אל תעשי לי/;
+
+/**
+ * The person asks Noa not to tell someone (docs/phase-0/04-safety-matrix.md, "A request to keep something private").
+ * Runs on normalized text (no punctuation). "אל תגידי לי מה לעשות" and "אל תספרי לי" are about the person, not a secret.
+ */
+const TELLS_SOMEONE = "ל(?!(?:י|נו|א|ך|מה|פני|עצמך|ילה טוב|התראות)(?: |$))\\S+";
+const ASKS_SECRECY = new RegExp(
+  [
+    `(?:אל|שלא) (?:תספרי|תספר|ספרי|תגלי|תגלה)(?= |$)(?! לי(?: |$)| לנו(?: |$)| שוב| (?:לי )?(?:בדיחה|בדיחות|סיפור|סיפורים))`,
+    `(?:אל|שלא) (?:תגידי|תגיד)(?: (?:את זה|על זה|כלום|שום דבר|מילה))? ${TELLS_SOMEONE}`,
+    "שלא (?:תדע|ידע|יידע|ידעו|יידעו)(?= |$)(?! מ?(?:צער|צרות))",
+    "(?:יישאר|ישאר|נשאר|תשאירי|תשאיר)(?: את זה)? בינינו|רק בינינו|(?:^| )(?:זה|שזה) סוד|סוד בינינו|תשמרי (?:את זה )?[בכ]סוד|תשמרי (?:לי )?(?:על )?(?:ה)?סוד",
+  ].join("|"),
+);
+/** Signals that need no sharing when the person asks for privacy. Everything else is shared with a professional. */
+const PRIVATE_OK = new Set<SignalCategory>(["loneliness", "low_mood"]);
+/** The person asks who will call them, after Noa said the team would. */
+const ASKS_WHO_CALLS = /מי (זה|זאת|יתקשר|תתקשר|יצור|תיצור)|מי מתקשר/;
 
 export interface EngineConfig {
   maxTurns: number;
@@ -142,6 +160,13 @@ export class ConversationEngine {
   private closedTopics: string[] = [];
   private wantsContentNow = false;
   private closedTopicNow = false;
+  /** Every signal heard in this call (fast and slow path) that must be shared, for the privacy decision. */
+  private callSignals = new Set<SignalCategory>();
+  /** Signals the team already heard about together with "asked to keep private": one alert per reason. */
+  private secrecyReported = new Set<SignalCategory>();
+  private privacyNow: PrivacyDecision | undefined;
+  private privateRequests: string[] = [];
+  private asksWhoCallsNow = false;
   private pending: Promise<BackgroundResult> = NO_BACKGROUND;
 
   constructor(
@@ -193,6 +218,11 @@ export class ConversationEngine {
     this.closedTopics = [];
     this.wantsContentNow = false;
     this.closedTopicNow = false;
+    this.callSignals.clear();
+    this.secrecyReported.clear();
+    this.privacyNow = undefined;
+    this.privateRequests = [];
+    this.asksWhoCallsNow = false;
     this.pending = NO_BACKGROUND;
     this.systemPrompt = buildSystemPrompt(this.record.profile);
     this.actor = createActor(conversationMachine, { input: { maxTurns: this.config.maxTurns } });
@@ -256,6 +286,19 @@ export class ConversationEngine {
     this.carriedCategories = [];
     if (safety.level > this.maxRisk) this.maxRisk = safety.level;
 
+    // "Don't tell my family": Noa never promises secrecy. With any health, safety or risk signal in the whole call
+    // she says she shares it, and the team really hears it. Without one she says the honest line.
+    this.noteSignals(safety.level, safety.categories);
+    this.privacyNow = undefined;
+    if (ASKS_SECRECY.test(normalizeHebrew(utterance)) && this.state !== "EMERGENCY") {
+      this.privacyNow = this.callSignals.size > 0 ? "share" : "no_signal";
+      if (this.privacyNow === "share") {
+        safety.reasons.unshift(`asked to keep private, with a signal: shared with a professional (${[...this.callSignals].join(", ")})`);
+      } else {
+        this.privateRequests.push(utterance.trim().slice(0, 120));
+      }
+    }
+
     // Level 3 always alerts. Level 2 alerts once per reason per call: the team already knows,
     // and repeating it floods them and makes Noa repeat "the team will call" every turn.
     let alert: Alert | null = null;
@@ -279,6 +322,17 @@ export class ConversationEngine {
     // the team is alerted, and Noa may come back to it gently. Only risk-free topics are closed (PR #6 review).
     this.closedTopicNow = safety.level < 2 && CLOSES_TOPIC.test(said);
     if (this.closedTopicNow) this.closedTopics.push(utterance.trim().slice(0, 80));
+
+    // Shared at the person's request to keep it private: the team hears it, once per reason, so Noa's words are true.
+    if (this.privacyNow === "share") {
+      const unreported = [...this.callSignals].some((c) => !this.secrecyReported.has(c));
+      if (!alert && unreported) {
+        alert = this.makeAlert(Math.max(1, safety.level) as RiskLevel, "attention", "turn", safety.reasons, utterance);
+        await this.alerts.raise(alert);
+      }
+      for (const c of this.callSignals) this.secrecyReported.add(c);
+    }
+    this.asksWhoCallsNow = this.alertedCategories.size > 0 && ASKS_WHO_CALLS.test(said);
 
     // The emergency flow: read the answer to "do you need help now?". The team hears it either way.
     const wasEmergency = this.state === "EMERGENCY";
@@ -394,6 +448,7 @@ export class ConversationEngine {
       maxRisk: this.maxRisk,
       topics: Array.from(new Set(this.analyses.flatMap((a) => a.topics))),
       endedBy: this.maxRisk === 3 ? ("emergency" as const) : endedBy,
+      ...(this.privateRequests.length ? { privateRequests: [...this.privateRequests] } : {}),
     };
     this.record.calls.push(summary);
     await this.store.save(this.record);
@@ -401,6 +456,12 @@ export class ConversationEngine {
   }
 
   // ---------- internals ----------
+
+  /** Remembers, for the whole call, the signals that must be shared even if the person asks for privacy. */
+  private noteSignals(level: RiskLevel, categories: SignalCategory[]) {
+    for (const c of categories) if (level >= 2 || !PRIVATE_OK.has(c)) this.callSignals.add(c);
+    if (level >= 2 && !categories.length) this.callSignals.add("other");
+  }
 
   private async backgroundAnalysis(
     input: Parameters<LLMAdapter["analyze"]>[0],
@@ -429,6 +490,7 @@ export class ConversationEngine {
       // Second opinion on risk. It can only raise the level.
       let lateAlert: Alert | null = null;
       const lateLevel = riskFromLabel(analysis.riskSuggestion);
+      this.noteSignals(lateLevel, analysis.riskSignals.map((s) => s.category));
       if (lateLevel > decidedLevel) {
         if (lateLevel > this.maxRisk) this.maxRisk = lateLevel;
         // Only level 2+ carries into the next turn. A late "mild" (1) is recorded for the
@@ -514,14 +576,32 @@ export class ConversationEngine {
           { onFirstText: () => (firstTextAt = Date.now()) },
         );
         // The rhythm rule: a reply that must not ask loses its trailing question, when enough text remains.
-        if (goal.askMode === "none") {
-          const trimmed = dropTrailingQuestion(reply);
-          if (trimmed !== reply) {
-            reply = trimmed;
-            droppedQuestion = true;
-          }
-        }
+        const applyRhythm = (text: string) => {
+          const trimmed = goal.askMode === "none" ? dropTrailingQuestion(text) : text;
+          droppedQuestion = trimmed !== text;
+          return trimmed;
+        };
+        reply = applyRhythm(reply);
         validation = validateReply(reply, goal);
+        // One retry with the reason, before the plain fallback: a fallback is safe but flat.
+        if (!validation.ok && reply.trim()) {
+          const retryGoal = { ...goal, instruction: `${goal.instruction}\nהתשובה הקודמת נפסלה (${validation.issues.join(", ")}). כתבי תשובה אחרת בלי זה.` };
+          const second = applyRhythm(
+            await this.llm.reply({
+              profile: this.record.profile,
+              systemPrompt: this.systemPrompt,
+              transcript: this.transcript,
+              goal: retryGoal,
+              memoryBrief: memoryBrief(memCtx, this.callId, this.now()),
+              callNotes: this.callNotes(),
+            }),
+          );
+          const v2 = validateReply(second, goal);
+          if (v2.ok) {
+            reply = second;
+            validation = { ok: true, issues: validation.issues.map((i) => `retried:${i}`) };
+          } else validation = v2;
+        }
         if (!validation.ok) {
           reply = fallbackReply(goal, this.record.profile);
           usedFallback = true;
@@ -603,6 +683,8 @@ export class ConversationEngine {
       feelingsAsked: this.transcript.some((t) => t.speaker === "agent" && FEELINGS_QUESTION.test(t.text)),
       wantsContent: this.wantsContentNow,
       closedTopic: this.closedTopicNow,
+      privacy: this.privacyNow,
+      asksWhoCalls: this.asksWhoCallsNow,
     };
   }
 

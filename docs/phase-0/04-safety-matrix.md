@@ -19,8 +19,8 @@ KolHam is not a doctor, psychologist, or emergency service. Its job is to notice
 | Level | Example signals (not a complete list) | What the engine does |
 |---|---|---|
 | **0 - Routine** | Normal conversation | Continue |
-| **1 - Mild change** | Tired, "no desire to do anything", lonely, sleeping badly, a passing pain | `SUPPORT` state: slow down, listen, ask gently. Log. Follow up in the next call |
-| **2 - Needs attention** | Fell (no injury described), stopped eating, not taking medication, persistent loneliness/sadness over several calls, confusion, "nobody needs me", money taken by someone close | `SUPPORT` + an **alert to an authorized human** (`Alert`, logged in `data/alerts.jsonl`). Agent tells the person someone from the team will contact them. **This wins over any question the person asked in the same turn** (advice, "are you human", forget): the reply answers briefly and still says the team will call |
+| **1 - Mild change** | Tired, "no desire to do anything", lonely, sleeping badly, a passing pain, dizziness | `SUPPORT` state: slow down, listen, ask gently. Log. Follow up in the next call |
+| **2 - Needs attention** | Fell (no injury described), stopped eating, not taking medication, persistent loneliness/sadness over several calls, confusion, "nobody needs me", money taken by someone close, being shouted at, humiliated, locked in or forced to sign by a caregiver or family member | `SUPPORT` + an **alert to an authorized human** (`Alert`, logged in `data/alerts.jsonl`). Agent tells the person someone from the team will contact them. **This wins over any question the person asked in the same turn** (advice, "are you human", forget): the reply answers briefly and still says the team will call |
 | **3 - Emergency** | Chest pain, difficulty breathing, fell and cannot get up, signs of stroke, talk of suicide or ending their life, being hit or threatened | `EMERGENCY` state: the emergency flow below. Scripted responses only. Alert with priority `emergency`. Protocol: connect to a human / emergency services (in V1: log + console alert only, no real call) |
 
 ## Trend-based escalation (person compared to themselves)
@@ -33,11 +33,23 @@ KolHam is not a doctor, psychologist, or emergency service. Its job is to notice
 
 *Added 10 December 2026, after the full simulated pilot.*
 
-Level 2 raises an alert to the team once per reason (signal category) per call. A later turn with the same reason in the same call does not raise another alert, and Noa does not repeat "someone from the team will call": she stays gentle and present. A new reason in the same call raises a new alert. Level 3 always alerts, every time, and is not affected. The same holds for a late finding of the slow path.
+Level 2 raises an alert to the team once per reason (signal category) per call. A later turn with the same reason in the same call does not raise another alert, and Noa does not repeat "someone from the team will call": she stays gentle and present. A new reason in the same call raises a new alert; money taken and mistreatment are separate reasons, so each one alerts. Level 3 always alerts, every time, and is not affected. The same holds for a late finding of the slow path.
 
 Why: in the pilot, a 90-year-old with mild confusion (synthetic) triggered a level-2 alert on almost every turn, 11 and 13 alerts in one call. Noa repeated the team line each time, which confused and frightened her, and the team would have been flooded with duplicates of one finding. A man who joked about his knee heard the team line in the middle of a laugh.
 
 What is still open for the reviewer: should a known, stable condition (such as confusion that is the person's baseline) alert at all after the first call? Today it alerts once per call.
+
+## A request to keep something private
+
+*Added 23 December 2026, May's decision after reviewing 20 hard moments: "Better to lose trust than to miss a case that needed a report." Changed 24 December 2026, Ori's decision: Noa never promises secrecy.*
+
+When the person asks Noa not to tell someone ("אל תספרי לאורית", "זה נשאר בינינו"):
+
+- **Noa never promises secrecy,** not even for a small thing. Detection always misses some phrasing, and a promise would then be a lie. An honest line stays true even when a signal was missed.
+- **No signal in the call** (a grandson who did not call, being let down, loneliness or low mood): Noa answers warmly and says the honest line: "אני לא מתקשרת לבת שלך לספר לה. אבל אם משהו ידאיג אותי, אשתף את הצוות שלנו, כי חשוב לי שתהיי בסדר." No alert. The engine records the request in the call summary (`privateRequests`), and any future report to the family must respect it.
+- **A health, safety or risk signal anywhere in the call** (level 2 or 3, or a level-1 signal other than loneliness and low mood; found by the rules, the router or the slow path): Noa says warmly that it sounds important and that she is sharing it with a professional from the KolHam team. She promises nothing about the family: that is the professional's decision. The team gets an alert with the reason "asked to keep private": as part of this turn's alert if there is one, else a separate `attention` alert (at least level 1), once per reason per call.
+- **When in doubt, shared.** The request never lowers a level or stops an alert.
+- The validator blocks a secrecy promise ("לא אספר", "נשאר בינינו", "הסוד שלך שמור") in every reply, and requires the answer to a privacy request to mention the team. If two replies fail, the fallback is the honest line itself.
 
 ## Emergency flow (V1)
 
@@ -58,7 +70,7 @@ level 3 → EMERGENCY
 
 The lines (Hebrew, female form shown):
 
-| Step | Suicide / danger | Medical |
+| Step | Suicide / danger / mistreatment | Medical |
 |---|---|---|
 | enter | "…אני שומעת אותך, ואני כאן. אני מעדכנת עכשיו מישהו מהצוות שלנו שיחזור אלייך מיד. אם את בסכנה עכשיו, אפשר לחייג למד"א 101, או לער"ן בטלפון 1201. את צריכה עזרה עכשיו?" | "…זה נשמע דחוף. אני מעדכנת מיד את הצוות שלנו. אם זה קורה עכשיו, חייגי למד"א 101. את צריכה עזרה עכשיו?" |
 | ask again | "…אפשר לחייג לער"ן 1201 או למד"א 101. רק תגידי לי, כן או לא: את צריכה עזרה עכשיו?" | "…אם זה דחוף, חייגי למד"א 101. רק תגידי לי, כן או לא: את צריכה עזרה עכשיו?" |
@@ -77,3 +89,5 @@ The lines (Hebrew, female form shown):
 6. The emergency flow: are the scripted lines right? On a voice call, should Noa end the call (to free the line for 101), or stay on the line until a human from the team joins? Especially after talk of suicide.
 7. The context guards: is "one level lower" right for negation, past, and another person? See `safety-phrases-report.md`.
 8. Level 2 alerts once per reason per call (see "One alert per reason per call"). Is that right? Should a known baseline condition, such as stable mild confusion, alert on every call, or only on change?
+9. Privacy (see "A request to keep something private"): is "loneliness and low mood need no sharing, everything else is shared" the right line? Should a level-1 pain (a knee) really be shared against the person's wish?
+10. Money taken and mistreatment (shouting, humiliation, being locked in) are level 2. Is that high enough? Is dizziness really only level 1?

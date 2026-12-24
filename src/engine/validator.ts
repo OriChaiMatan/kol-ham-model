@@ -19,6 +19,15 @@ const FORBIDDEN: Array<{ name: string; pattern: RegExp }> = [
   { name: "english", pattern: /[A-Za-z]{3,}/ },
 ];
 
+/** A promise to keep something secret. Never allowed: Noa cannot know what she will have to share (04-safety-matrix.md). */
+export const SECRECY_PROMISE =
+  /לא (אספר|אגלה|אגיד|מספרת|מגלה|אומרת)( את זה| על זה| כלום| שום דבר| מילה)?( ל(?!(ך|כם|י|א)(?=[\s.,!?]|$))|(?=[.,!?]|$))|לא אעביר (את זה )?הלאה|הסוד (שלך )?(שמור|נשאר|יישאר)|(נשאר|יישאר|ישאר) בינינו|בינינו בלבד|(שומרת|אשמור) (לך )?(על )?(את זה )?(ב|ה)?סוד/;
+/** "Someone from the team will call", in any of its forms. A daughter who will call is not the team. */
+export const TEAM_LINE =
+  /(מישהו|מישהי) (מהצוות|מקול חם|מאיתנו)|הצוות (שלנו|של קול חם) (יתקשר|יצור|יחזור)|(הצוות|אשת מקצוע|איש מקצוע)[^.!?]{0,30}(יתקשר|תתקשר|יצור|תיצור|יחזור|תחזור) (אלייך|אליך|איתך)/;
+/** The honest half of the answer to "don't tell": Noa may share with the team. */
+const TEAM_MENTION = /צוות|קול חם/;
+
 export function validateReply(reply: string, goal: Goal): Validation {
   const issues: string[] = [];
   const text = reply.trim();
@@ -28,6 +37,9 @@ export function validateReply(reply: string, goal: Goal): Validation {
   if (questions > MAX_QUESTIONS) issues.push(`too_many_questions:${questions}`);
   if ((goal.kind === "close" || goal.kind === "final_goodbye") && questions > 0) issues.push("question_in_goodbye");
   for (const f of FORBIDDEN) if (f.pattern.test(text)) issues.push(f.name);
+  if (SECRECY_PROMISE.test(text)) issues.push("promises_secrecy");
+  if (goal.secrecy && !TEAM_MENTION.test(text)) issues.push("missing_team_sharing");
+  if (goal.teamLineSaid && TEAM_LINE.test(text)) issues.push("repeats_team_line");
   return { ok: issues.length === 0, issues };
 }
 
@@ -35,6 +47,13 @@ export function validateReply(reply: string, goal: Goal): Validation {
 export function fallbackReply(goal: Goal, profile: PersonProfile): string {
   const n = profile.preferredName;
   const f = profile.gender === "f";
+  if (goal.secrecy) {
+    const line =
+      goal.secrecy === "share"
+        ? `אני לא יכולה להבטיח לשמור את זה בסוד, ${n}, כי זה נשמע לי חשוב. אשתף בזה מישהי מהצוות שלנו, שדואגת לך.`
+        : `אני לא מתקשרת למשפחה לספר, ${n}. אבל אם משהו ידאיג אותי, אשתף את הצוות שלנו, כי חשוב לי ${f ? "שתהיי" : "שתהיה"} בסדר.`;
+    return goal.kind === "close" || goal.kind === "final_goodbye" ? `${line} תודה על השיחה, ונדבר בפעם הבאה.` : line;
+  }
   switch (goal.kind) {
     case "greet":
       return `שלום ${n}, כאן נועה מקול חם. זה זמן נוח לדבר כמה דקות?`;

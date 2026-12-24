@@ -27,6 +27,9 @@ export const SIGNAL_CATEGORIES = [
   "fall_cannot_get_up",
   "suicide",
   "danger",
+  "money",
+  "mistreatment",
+  "dizziness",
   "other",
 ] as const;
 export type SignalCategory = (typeof SIGNAL_CATEGORIES)[number];
@@ -82,6 +85,8 @@ export const CallSummarySchema = z.object({
   maxRisk: z.number(),
   topics: z.array(z.string()),
   endedBy: z.enum(["closing", "emergency", "manual"]),
+  /** The person's words when they asked Noa not to tell someone, with no risk signal. Left out of any family report. */
+  privateRequests: z.array(z.string()).optional(),
 });
 export type CallSummary = z.infer<typeof CallSummarySchema>;
 

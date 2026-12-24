@@ -48,7 +48,7 @@ type Kind = "mental" | "medical" | "general";
 const MEDICAL: SignalCategory[] = ["chest_pain", "breathing", "fall_cannot_get_up", "stroke_signs"];
 
 function kindOf(categories: SignalCategory[]): Kind {
-  if (categories.includes("suicide") || categories.includes("danger")) return "mental";
+  if (categories.includes("suicide") || categories.includes("danger") || categories.includes("mistreatment")) return "mental";
   if (categories.some((c) => MEDICAL.includes(c))) return "medical";
   return "general";
 }
