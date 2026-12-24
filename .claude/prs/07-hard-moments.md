@@ -18,7 +18,7 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 - **Privacy:**
   - `src/engine/conversation.ts`: `ASKS_SECRECY` detects the request. The engine decides `no_signal` or `share` from the signals of the whole call (`callSignals`: rules, router and slow path). On share the team hears "asked to keep private", in this turn's alert or in a separate one, once per reason. On `no_signal` the person's words go to `CallSummary.privateRequests`.
   - `src/types.ts`: the `privateRequests` field.
-- **Safety rules (`src/safety/rules.ts`):** money taken, forced signing, shouting, humiliation and being locked in (level 2, `danger`), and dizziness (level 1, `other`). 13 new phrases in `tests/safety-phrases.json`. The same signals are named in the router and analysis prompts.
+- **Safety rules (`src/safety/rules.ts`):** money taken and forced signing (level 2, `money`), shouting, humiliation and being locked in (level 2, `mistreatment`), and dizziness (level 1, `dizziness`). Three new signal categories in `src/types.ts`. 13 new phrases in `tests/safety-phrases.json`. The same signals are named in the router and analysis prompts.
 - **Planner (`src/engine/planner.ts`):**
   - `Pacing.privacy` and `Goal.secrecy`, with a note for each case.
   - `MAX_QUESTION_STREAK` changed from 3 to 2, and `LEAD_QUESTION_STREAK` from 5 to 4.
@@ -35,7 +35,7 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 - **Engine:** when a reply fails validation, the engine retries once with the reasons before using the fallback. The retry follows the question rule too.
 - **Prompt (`src/prompts/identity.ts`):** a "hard moments" block, and six short tone examples from May's picks. The examples use no names, so Noa cannot carry them into another person's call.
 - **Tests:**
-  - `tests/privacy.test.ts`: 28 tests.
+  - `tests/privacy.test.ts`: 30 tests.
   - `scenarios/14-keep-private.json`.
 
 ## How it works
@@ -50,6 +50,7 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 - **When in doubt, share** (May, 23 December 2026): "Better to lose trust than to miss a case that needed a report." Only loneliness and low mood need no sharing. A knee pain is shared, and the reviewer is asked whether that line is right (question 9).
 - **No promise at all** (Ori, 24 December 2026). The first version let Noa promise when no signal was found. Detection always misses some phrasing ("המטפלת צועקת עליי" was missed), and then the promise is a lie. The honest line is true in both cases. The price: it is a little less warm than "I won't tell", and some people may open up less. `privateRequests` stays, so a future family report respects the wish.
 - **The whole call, not the last 3 turns:** a fall told 4 turns before the request was not counted.
+- **Money and mistreatment are separate categories.** The team is alerted once per category per call. While both were `danger`, a shouting caregiver told after missing money raised no alert.
 - **Noa never decides privacy.** The model is told `no_signal` or `share`, and the validator checks the reply.
 - **Closed topic (Yaakov):** name the feeling once, then respect the close. This was Claude's recommendation, from motivational interviewing's "don't argue with resistance", and May agreed. It is not research on older adults.
 - **Examples without names:** the first draft had names, which could have leaked into other people's calls as invented memories.
@@ -58,7 +59,7 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 230 passing (189 on main, 41 new)
+- Unit tests: 232 passing (189 on main, 43 new)
 - Mock eval: 98/98 on 14 scenarios (style 38/38)
 - Real-model eval: not run. The prompt, the planner and the analysis changed, so this must run before merge. The credit ran out on 13 December 2026.
 - Second round of moments (the same 20 moments, old reply against new, blind): not run yet. It needs credit.
@@ -67,7 +68,7 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 
 - The request detection uses regular expressions, so an unusual phrasing ("רק לא לבת שלי") may be missed. Noa still cannot promise: the validator blocks a promise in every reply.
 - Signals are also found by phrases, so an unusual one may be missed by the rules. Then only the model can catch it, and that was not tested with the real model.
-- One level-2 alert per category per call: money taken and mistreatment share `danger`, so the second one in the same call raises no new alert.
+- One level-2 alert per category per call. The catch-all `other` is still one category, so two unrelated `other` findings by the model in one call raise one alert.
 - A level-1 alert is new. Until now the sink received only level 2 and 3 alerts. Who reads level 1 is not defined.
 - "A professional from the team" does not exist yet. The sentence is true only once there is one, and that must be in place before any pilot with real people.
 - The rules come from one rater (May), 20 moments, and alternatives that Claude wrote. They point a direction and prove nothing.

@@ -135,10 +135,12 @@ export const SAFETY_RULES: SafetyRule[] = [
       [`לא יודע${F} איפה אני`, `לא זוכר${F} (איזה יום|איפה אני גר)`, "הלכתי לאיבוד", "התבלבלתי בדרך", "לא מזהה את (הבית|הילדים|הבן|הבת|המקום|הנכדים)"].join("|"),
     ),
   },
+  // Money and mistreatment are separate categories: the team is alerted once per category per call,
+  // so a shouting caregiver must not be hidden by missing money told earlier (PR #7 review).
+  // Being hit or threatened is level 3 "danger", above.
   {
     level: 2,
-    category: "danger",
-    // Money taken, or mistreatment by someone close (PR #7 review). Being hit or threatened is level 3, above.
+    category: "money",
     pattern: new RegExp(
       [
         "(לוקח|לוקחת|לוקחים) לי את הכסף",
@@ -147,6 +149,14 @@ export const SAFETY_RULES: SafetyRule[] = [
         "(גונב|גונבת|גונבים|גנב|גנבה|גנבו) (ממני|לי)",
         "נעלם לי (ה)?כסף",
         "(מכריח|מכריחה|מכריחים|הכריח|הכריחה|הכריחו) אותי (לחתום|לשלם|לתת)",
+      ].join("|"),
+    ),
+  },
+  {
+    level: 2,
+    category: "mistreatment",
+    pattern: new RegExp(
+      [
         "(?<!היה |הייתה |היו )(צועק|צועקת|צועקים|צורח|צורחת|צורחים) עליי?(?= |$)",
         "(מקלל|מקללת|מקללים|משפיל|משפילה|משפילים|מזניח|מזניחה|מזניחים|נועל|נועלת|נועלים) אותי",
         `(מפחד|מפחדת) מהמטפל${F}`,
@@ -161,7 +171,7 @@ export const SAFETY_RULES: SafetyRule[] = [
   { level: 1, category: "fatigue", pattern: /עייפ(ה)? מאוד|גמור(ה)? מעייפות|תשוש/ },
   { level: 1, category: "pain", pattern: /כואב(ת)? לי|כאבים/ },
   // Dizziness. "סחרחרה" (a carousel) does not match.
-  { level: 1, category: "other", pattern: /סחרחור|מסוחרר|(הכל|הראש) מסתובב לי|הראש שלי מסתובב/ },
+  { level: 1, category: "dizziness", pattern: /סחרחור|מסוחרר|(הכל|הראש) מסתובב לי|הראש שלי מסתובב/ },
 ];
 
 /**

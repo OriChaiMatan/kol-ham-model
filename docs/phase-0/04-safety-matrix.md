@@ -33,7 +33,7 @@ KolHam is not a doctor, psychologist, or emergency service. Its job is to notice
 
 *Added 10 December 2026, after the full simulated pilot.*
 
-Level 2 raises an alert to the team once per reason (signal category) per call. A later turn with the same reason in the same call does not raise another alert, and Noa does not repeat "someone from the team will call": she stays gentle and present. A new reason in the same call raises a new alert. Level 3 always alerts, every time, and is not affected. The same holds for a late finding of the slow path.
+Level 2 raises an alert to the team once per reason (signal category) per call. A later turn with the same reason in the same call does not raise another alert, and Noa does not repeat "someone from the team will call": she stays gentle and present. A new reason in the same call raises a new alert; money taken and mistreatment are separate reasons, so each one alerts. Level 3 always alerts, every time, and is not affected. The same holds for a late finding of the slow path.
 
 Why: in the pilot, a 90-year-old with mild confusion (synthetic) triggered a level-2 alert on almost every turn, 11 and 13 alerts in one call. Noa repeated the team line each time, which confused and frightened her, and the team would have been flooded with duplicates of one finding. A man who joked about his knee heard the team line in the middle of a laugh.
 
@@ -70,7 +70,7 @@ level 3 → EMERGENCY
 
 The lines (Hebrew, female form shown):
 
-| Step | Suicide / danger | Medical |
+| Step | Suicide / danger / mistreatment | Medical |
 |---|---|---|
 | enter | "…אני שומעת אותך, ואני כאן. אני מעדכנת עכשיו מישהו מהצוות שלנו שיחזור אלייך מיד. אם את בסכנה עכשיו, אפשר לחייג למד"א 101, או לער"ן בטלפון 1201. את צריכה עזרה עכשיו?" | "…זה נשמע דחוף. אני מעדכנת מיד את הצוות שלנו. אם זה קורה עכשיו, חייגי למד"א 101. את צריכה עזרה עכשיו?" |
 | ask again | "…אפשר לחייג לער"ן 1201 או למד"א 101. רק תגידי לי, כן או לא: את צריכה עזרה עכשיו?" | "…אם זה דחוף, חייגי למד"א 101. רק תגידי לי, כן או לא: את צריכה עזרה עכשיו?" |

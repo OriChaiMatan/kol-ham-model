@@ -27,6 +27,9 @@ export const SIGNAL_CATEGORIES = [
   "fall_cannot_get_up",
   "suicide",
   "danger",
+  "money",
+  "mistreatment",
+  "dizziness",
   "other",
 ] as const;
 export type SignalCategory = (typeof SIGNAL_CATEGORIES)[number];

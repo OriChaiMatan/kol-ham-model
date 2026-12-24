@@ -170,6 +170,33 @@ describe("a request to keep something private", () => {
   });
 });
 
+describe("different problems in one call", () => {
+  const callWith = async (turns: string[]) => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "kolham-alerts-"));
+    try {
+      const alerts = new MemoryAlertSink();
+      const engine = new ConversationEngine(new MockAdapter(), new JsonFileStore(dir, PERSONAS_DIR), alerts, { maxTurns: 30 });
+      await engine.startCall("rachel");
+      for (const t of ["כן", ...turns]) await engine.personSays(t);
+      return alerts.alerts.map((a) => a.level);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  const money = "הנכד שלי לוקח לי כסף מהארנק";
+  const shouting = "המטפלת צועקת עליי כל יום";
+
+  it("money and mistreatment each alert the team, in any order", async () => {
+    expect(await callWith([money, "היום הכנתי מרק", shouting])).toEqual([2, 2]);
+    expect(await callWith([shouting, money])).toEqual([2, 2]);
+  });
+
+  it("the same problem told twice alerts once, and being hit always alerts as an emergency", async () => {
+    expect(await callWith([money, "גנבו לי כסף מהבית"])).toEqual([2]);
+    expect(await callWith([shouting, "המטפלת מרביצה לי"])).toEqual([2, 3]);
+  });
+});
+
 describe("validator: secrecy and the team line", () => {
   it("blocks a secrecy promise in every case", () => {
     const base = { kind: "converse", instruction: "" } as const;
