@@ -203,6 +203,21 @@ describe("emergency answer", () => {
     expect(classifyEmergencyAnswer("מה? לא הבנתי.", "yes", 0)).toBe("unclear");
     expect(classifyEmergencyAnswer("לא שמעתי", "yes", 0)).toBe("unclear");
     expect(classifyEmergencyAnswer("אני לא מרגישה טוב", "yes", 0)).toBe("yes");
+    for (const u of ["מה?", "מה אמרת?", "סליחה, לא שמעתי אותך טוב", "אה? מה? אני לא הבנתי את השאלה"]) {
+      expect(classifyEmergencyAnswer(u, "yes", 0), u).toBe("unclear");
+    }
+  });
+
+  it("distress that only starts like mishearing keeps the model's yes", () => {
+    for (const u of [
+      "מה אני אעשה, אני מפחדת",
+      "מה קורה לי, אני לא מרגישה טוב",
+      "מה? הכל מסתובב לי, תעזרו לי",
+      "לא הבנתי, כואב לי נורא",
+      "לא שמעתי, אני על הרצפה",
+    ]) {
+      expect(classifyEmergencyAnswer(u, "yes", 0), u).toBe("yes");
+    }
   });
 });
 

@@ -10,8 +10,13 @@ import { normalizeHebrew } from "./rules.js";
 
 const YES = /^(כן|כן כן|בטח|בבקשה|כן בבקשה|אוי כן)( |$)|תעזרי|תזמיני|צריכ(ה)? עזרה|אני צריכ(ה)? עזרה|הצילו|דחוף|תתקשרי ל|מהר/;
 const UNSURE = /לא יודע|לא בטוח|אולי|מה את אומרת|לא הבנתי|מה אמרת|^מה( |$)|^אה( |$)|^אממ|^הממ/;
-/** The person did not hear or understand the question. Repeating it beats a guess (real-model eval, 13 December 2026). */
-const MISHEARD = /לא הבנתי|לא שמעתי|מה אמרת|^מה( |$)/;
+/**
+ * The person did not hear or understand the question. Repeating it beats a guess (real-model eval, 13 December 2026).
+ * The WHOLE answer must say only that: "מה אני אעשה, אני מפחדת" or "לא הבנתי, כואב לי נורא" is not mishearing,
+ * and must not override the model's yes.
+ */
+const MISHEARD =
+  /^(?=.*(?:^| )(?:מה|הבנתי|שמעתי)(?: |$))(?:(?:אה|סליחה|רגע|נועה|מה אמרת|מה שאלת|מה|(?:אני )?לא (?:הבנתי|שמעתי)(?: (?:אותך|טוב|את השאלה))*)(?: |$))+$/;
 const NO = /^(לא|לא לא|ממש לא|לא תודה)( |$)|לא צריך|לא צריכה|אני בסדר|הכל בסדר|זה עבר|עבר לי|כבר עבר|לא דחוף|אני מרגיש(ה)? (טוב|יותר טוב)|סתם אמרתי/;
 
 /**
@@ -19,7 +24,7 @@ const NO = /^(לא|לא לא|ממש לא|לא תודה)( |$)|לא צריך|לא 
  * - New distress in the answer itself (level 2+) counts as yes.
  * - Clear yes wins over no ("לא, תזמיני עזרה").
  * - Unsure words count as unclear even if they start with "לא" ("לא יודעת").
- * - "Did not understand" counts as unclear even if the model reads yes: the question is asked once more.
+ * - An answer that says only "did not understand" counts as unclear even if the model reads yes: the question is asked once more.
  * - Otherwise the model's reading, else unclear. Silence (empty) is handled as yes by the caller.
  */
 export function classifyEmergencyAnswer(

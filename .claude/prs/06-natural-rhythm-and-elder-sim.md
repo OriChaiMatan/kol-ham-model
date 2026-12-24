@@ -128,6 +128,10 @@ Read with the transcripts (רבקה, ציון, יעקב, ג'ורג'), and fixed:
 These three fixes are checked with unit tests and the mock only: the account ran out of credit at the start of the re-run of יעקב and אסתר.
 Seen and left open (see Known limits): the team line said aloud to רבקה in a confusion alert (the approved design says it once); ציון's "לא רוצה להטריח" at level 1 ended in a goodbye; "ראיתי בזיכרון" and "הסוד שלך שמור" to ג'ורג'; a gender slip ("את צודק") to יעקב; Noa still rarely leads with content of her own for a laconic person.
 
+## Second owner review (15 December 2026)
+
+- The "did not understand" rule in `src/safety/emergency.ts` matched any answer that started with "מה" or contained "לא הבנתי", so "מה אני אעשה, אני מפחדת" got the question again even when the model read yes. Fix: `MISHEARD` matches only when the whole answer says that the person did not hear or understand. Unit tests for both sides; not run with the real model.
+
 ## Key decisions and why
 
 - **The rhythm is a system rule, not only a prompt line.** The principle of the repo: the system handles the process. A prompt alone kept asking, because each goal asked for a question.
@@ -146,7 +150,7 @@ Seen and left open (see Known limits): the team line said aloud to רבקה in a
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 188 passing (143 before PR #6 + 45 new)
+- Unit tests: 189 passing (143 before PR #6 + 46 new)
 - Mock eval: 92/92 on 13 scenarios
 - Mock simulation: 7 elders, 14 calls, report written; again with שושנה and ציון after the role change. Plumbing only: the mock ignores rhythm and role
 - Real-model eval (13 December 2026, Ori's OK): 88/91 on the first run, 92/92 on all 13 scenarios after the fixes above. Latency: first text p50 2.0s, p90 3.4s; full reply p50 2.7s, p90 4.0s
