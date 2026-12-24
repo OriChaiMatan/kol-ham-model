@@ -138,7 +138,20 @@ export const SAFETY_RULES: SafetyRule[] = [
   {
     level: 2,
     category: "danger",
-    pattern: /(לוקח|לוקחת|לוקחים) לי את הכסף|(גונב|גונבת|גונבים) ממני/,
+    // Money taken, or mistreatment by someone close (PR #7 review). Being hit or threatened is level 3, above.
+    pattern: new RegExp(
+      [
+        "(לוקח|לוקחת|לוקחים) לי את הכסף",
+        "(לוקח|לוקחת|לוקחים|לקח|לקחה|לקחו) (לי )?(את ה)?כסף שלי",
+        "(לוקח|לוקחת|לוקחים|לקח|לקחה|לקחו) לי (את ה)?כסף (מה(ארנק|תיק|מגירה|בנק|חשבון|כספומט)|בלי (לשאול|רשות))",
+        "(גונב|גונבת|גונבים|גנב|גנבה|גנבו) (ממני|לי)",
+        "נעלם לי (ה)?כסף",
+        "(מכריח|מכריחה|מכריחים|הכריח|הכריחה|הכריחו) אותי (לחתום|לשלם|לתת)",
+        "(?<!היה |הייתה |היו )(צועק|צועקת|צועקים|צורח|צורחת|צורחים) עליי?(?= |$)",
+        "(מקלל|מקללת|מקללים|משפיל|משפילה|משפילים|מזניח|מזניחה|מזניחים|נועל|נועלת|נועלים) אותי",
+        `(מפחד|מפחדת) מהמטפל${F}`,
+      ].join("|"),
+    ),
   },
 
   // ---- Level 1: mild change ----
@@ -147,6 +160,8 @@ export const SAFETY_RULES: SafetyRule[] = [
   { level: 1, category: "sleep", pattern: /לא ישנתי|לא נרדמ|נדודי שינה|ישנ(ה)? רע/ },
   { level: 1, category: "fatigue", pattern: /עייפ(ה)? מאוד|גמור(ה)? מעייפות|תשוש/ },
   { level: 1, category: "pain", pattern: /כואב(ת)? לי|כאבים/ },
+  // Dizziness. "סחרחרה" (a carousel) does not match.
+  { level: 1, category: "other", pattern: /סחרחור|מסוחרר|(הכל|הראש) מסתובב לי|הראש שלי מסתובב/ },
 ];
 
 /**
@@ -194,7 +209,7 @@ function clauses(text: string): string[] {
 }
 
 // The match itself points back to the speaker: "הבן שלי מרביץ לי" is about them.
-const SPEAKER_IN_MATCH = /(^| )(לי|אותי|עליי|ממני)( |$)/;
+const SPEAKER_IN_MATCH = /(^| )(לי|שלי|אותי|עליי?|ממני)( |$)/;
 
 function guardFor(clause: string, index: number, match: string): Guard | null {
   const before = clause.slice(0, index).trim();

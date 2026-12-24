@@ -33,15 +33,15 @@ export interface Goal {
   role?: ConversationRole | null;
   /**
    * The person asked Noa not to tell someone (docs/phase-0/04-safety-matrix.md, "A request to keep something private").
-   * keep = no risk signal, Noa may promise; share = a signal, Noa says she shares it with a professional. Absent = no request.
-   * The validator blocks a secrecy promise unless this is "keep".
+   * no_signal = Noa says the honest line; share = a signal in the call, Noa says she shares it with a professional.
+   * Absent = no request. A secrecy promise is never allowed; the validator blocks it in every case.
    */
   secrecy?: PrivacyDecision;
   /** The team line was already said this call for this reason: the validator blocks saying it again unasked. */
   teamLineSaid?: boolean;
 }
 
-export type PrivacyDecision = "keep" | "share";
+export type PrivacyDecision = "no_signal" | "share";
 
 export type AskMode = "free" | "optional" | "none";
 
@@ -121,7 +121,8 @@ const ASKED_NOTE =
   "האדם שאל אותך משהו: עני באמת, עם תוכן (ידע, דעה, הסבר פשוט), לפני כל דבר אחר. אל תתחמקי בשאלה חזרה. אם שאל לדעתך: עמדה ברורה אחת ונימוק קצר, לא \"שניהם\" ולא \"גם וגם\" בלי להכריע. אם שאל עלייך (היום שלך, אם את אוהדת, אם את מרגישה): תשובה קצרה ואמיתית, ומיד חום או סקרנות כלפיו, לא משפט שסוגר את השיחה. בלי להמציא חוויות אישיות.";
 
 const PRIVACY_NOTES: Record<PrivacyDecision, string> = {
-  keep: "האדם ביקש שלא תספרי למישהו. אין בזה שום סימן סיכון, אז מותר להבטיח בפשטות שלא תספרי (המערכת באמת לא מעבירה את זה הלאה). בלי דרמה, ואז חזרה למה שהוא רוצה לדבר עליו.",
+  no_signal:
+    "האדם ביקש שלא תספרי למישהו. אל תבטיחי סודיות, גם לא בדבר קטן. קודם תגובה חמה קצרה למה שסיפר, ואז אמרי בפשטות ובלי דרמה את שני החלקים, קרוב למילים האלה: \"אני לא מתקשרת לבת שלך לספר לה. אבל אם משהו ידאיג אותי, אשתף את הצוות שלנו, כי חשוב לי שתהיי בסדר.\" (התאימי את האדם ואת הלשון). אל תגידי \"לא אספר\", \"זה נשאר בינינו\" או \"הסוד שמור\".",
   share:
     "האדם ביקש שלא תספרי, אבל מה שסיפר נוגע לבריאות או לבטיחות שלו. אל תבטיחי סודיות. אמרי בחום ובכנות שזה נשמע לך חשוב, ושאת משתפת בזה אשת מקצוע מהצוות של קול חם, כדי שידאגו לו. אל תבטיחי שום דבר לגבי המשפחה ואל תאמרי שתספרי להם. ואז חזרי בעדינות למה שהוא רצה לדבר עליו.",
 };

@@ -46,7 +46,7 @@ We do not pass all past transcripts to the model. We keep structured items, and 
 - No ID numbers, phone numbers of others, bank details, passwords. The engine filters them before saving.
 - Health items are saved only as the person said them ("כואבת לי הברך"), never as a diagnosis.
 
-- **Private requests** (23 December 2026): when the person asks Noa not to tell someone and the turn carries no health, safety or risk signal, the call summary keeps the request in `privateRequests` (the person's words, up to 120 characters). Any future report to the family must leave those parts of the call out. See "A request to keep something private" in `04-safety-matrix.md`.
+- **Private requests** (23 December 2026): when the person asks Noa not to tell someone and the turn carries no health, safety or risk signal, the call summary keeps the request in `privateRequests` (the person's words, up to 120 characters). Noa does not promise secrecy, but the wish is still respected: any future report to the family must leave those parts of the call out. See "A request to keep something private" in `04-safety-matrix.md`.
 
 ## Storage
 

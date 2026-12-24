@@ -31,16 +31,16 @@ Owner: Ori. Ori alone approves and merges PRs. `main` is protected.
 | 3 | [03-web-chat.md](prs/03-web-chat.md) | Chat window in the browser (RTL, Messenger-style) | merged, 6 December 2026 |
 | 4 | [04-safety-emergency-memory.md](prs/04-safety-emergency-memory.md) | Safety rules + phrase list, emergency flow, precise forget, memory updates (plan stages A to D) | merged, 6 December 2026 |
 | 5 | [05-claude-folder-and-pr-spec.md](prs/05-claude-folder-and-pr-spec.md) | `.claude/` layout (prs, plans, skills), `/pr-spec` skill, GitHub check, PR template | merged |
-| 6 | [06-natural-rhythm-and-elder-sim.md](prs/06-natural-rhythm-and-elder-sim.md) | Rhythm rules, lead or follow by the person's initiative, simulated elders with an LLM judge (`npm run sim`) | open |
-| 7 | [07-hard-moments.md](prs/07-hard-moments.md) | Rules from May's review of 20 hard moments; "don't tell my family" kept or shared; validator retry | open |
+| 6 | [06-natural-rhythm-and-elder-sim.md](prs/06-natural-rhythm-and-elder-sim.md) | Rhythm rules, lead or follow by the person's initiative, simulated elders with an LLM judge (`npm run sim`) | merged, 15 December 2026 |
+| 7 | [07-hard-moments.md](prs/07-hard-moments.md) | Rules from May's review of 20 hard moments; "don't tell my family" gets an honest line, never a promise; money and mistreatment signals; validator retry | open |
 
 Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F; A to D in PR #4).
 
 ## Current state
 
-*Last updated: 23 December 2026, spec 07.*
+*Last updated: 24 December 2026, spec 07 after Ori's review.*
 
-- **Works:** text conversation engine, end to end. Real model: 92/92 on 13 scenarios (13 December 2026, before spec 07). Mock: 98/98 on 14 scenarios. 200 unit tests, including 100 safety phrases.
+- **Works:** text conversation engine, end to end. Real model: 92/92 on 13 scenarios (13 December 2026, before spec 07). Mock: 98/98 on 14 scenarios. 230 unit tests, including 112 safety phrases.
 - **Safety:** rules tested against `tests/safety-phrases.json`; EMERGENCY is a scripted flow with a verification question; report for the reviewer via `npm run safety:report`.
 - **Memory:** updated in place, follow-ups asked at most twice, forget is precise and saved at once.
 - **Latency:** first text about 3.2s (all Opus). Haiku for routing brings it to about 2.2s.
@@ -49,7 +49,7 @@ Plan: [plans/model-improvements.md](plans/model-improvements.md) (stages A to F;
 - **PR standard:** every PR adds a spec in `prs/`, written with `/pr-spec`; the `pr-spec` GitHub check fails a PR without one.
 - **Stance:** Noa carries the conversation with warm curiosity: a real reaction, then one warm question; easy questions and offers for a person who struggles, room for a storyteller; one unknown area of life offered per call; advice only to lift the mood (call a grandchild, a favorite song); never on health, medication, diet, sleep, exercise, money, legal matters or life decisions, where Noa refers to the doctor, pharmacist or someone trusted (spec 06, Ori's decision).
 - **Simulation:** `npm run sim` runs 8 synthetic elders (`sim/elders/`) against the real engine, with an LLM judge and an insights report in `sim-runs/` (spec 06). Last run 3.7/5 on 8 elders × 2 calls (13 December 2026).
-- **Privacy:** "don't tell my family" stays private only with no health, safety or risk signal; otherwise it is shared with a professional and Noa says so (spec 07, May's decision).
+- **Privacy:** Noa never promises secrecy. "Don't tell my family" gets one honest line (she does not call the family to tell, but shares with the team if something worries her). With a health, safety or risk signal anywhere in the call she says she shares it, and the team gets an alert (spec 07, May's and Ori's decision).
 - **Not built:** CI for tests, telephony (voice), operator UI, Supabase storage.
 - **Blocking a pilot:** the safety matrix (`docs/phase-0/04-safety-matrix.md`) is a draft. It needs review by a qualified professional, and the emergency numbers in the scripts need verification.
 

@@ -90,6 +90,9 @@ export class MockAdapter implements LLMAdapter {
     opts.onFirstText?.();
     const n = profile.preferredName;
     const said = (s: string) => transcript.some((t) => t.speaker === "agent" && t.text.includes(s));
+    if (goal.secrecy === "share") return `זה נשמע לי חשוב, ${n}, אז אשתף בזה אשת מקצוע מהצוות שלנו, כדי שידאגו לך.`;
+    if (goal.secrecy === "no_signal")
+      return `אני שומעת אותך. אני לא מתקשרת למשפחה לספר, אבל אם משהו ידאיג אותי, אשתף את הצוות שלנו.`;
     if (goal.kind === "check_in" && said("מה שלומך היום")) return `טוב לשמוע. ומה עוד קורה אצלך?`;
     switch (goal.kind) {
       case "greet":

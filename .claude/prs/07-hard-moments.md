@@ -1,13 +1,13 @@
 # Spec 07: Hard moments, from May's review of 20 moments
 
 - **PR:** https://github.com/OriChaiMatan/kol-ham-model/pull/7
-- **Branch:** `feat/moments-round-1` (built on `feat/natural-talk-and-elder-sim`, PR #6)
+- **Branch:** `feat/moments-round-1` (built on PR #6, merged)
 - **Date:** 23 December 2026
 - **Status:** open
 
 ## Summary
 
-May reviewed 20 hard moments taken from the simulated calls. Each moment had three candidate replies, shuffled and unlabeled: Noa's own and two alternatives written by Claude, some of them deliberately bad. Noa's own reply won 4 times, the alternatives 12, and "none" 4. No deliberately bad reply was picked. Noa's reply won in quiet grief and lost in confusion, humor, a request for an opinion, "I don't want to bother", questions about herself, and health signals. This PR turns her picks into rules. It also adds May's decision on "don't tell my family": a trivial thing stays private, anything with a signal is shared with a professional, and when in doubt it is shared.
+May reviewed 20 hard moments taken from the simulated calls. Each moment had three candidate replies, shuffled and unlabeled: Noa's own and two alternatives written by Claude, some of them deliberately bad. Noa's own reply won 4 times, the alternatives 12, and "none" 4. No deliberately bad reply was picked. Noa's reply won in quiet grief and lost in confusion, humor, a request for an opinion, "I don't want to bother", questions about herself, and health signals. This PR turns her picks into rules. It also adds a rule for "don't tell my family": Noa never promises secrecy. She says one honest line, and with any health, safety or risk signal in the call she shares it with a professional and the team is alerted.
 
 ## What it adds
 
@@ -16,8 +16,9 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
   - `docs/phase-0/04-safety-matrix.md`: a new "A request to keep something private" section and reviewer question 9.
   - `docs/phase-0/03-memory-schema.md`: `privateRequests` in the call summary.
 - **Privacy:**
-  - `src/engine/conversation.ts`: `ASKS_SECRECY` detects the request. The engine decides keep or share from this turn and the two person turns before it. On share it raises an `attention` alert (at least level 1) unless this turn already raised one. On keep it records the person's words in `CallSummary.privateRequests`.
+  - `src/engine/conversation.ts`: `ASKS_SECRECY` detects the request. The engine decides `no_signal` or `share` from the signals of the whole call (`callSignals`: rules, router and slow path). On share the team hears "asked to keep private", in this turn's alert or in a separate one, once per reason. On `no_signal` the person's words go to `CallSummary.privateRequests`.
   - `src/types.ts`: the `privateRequests` field.
+- **Safety rules (`src/safety/rules.ts`):** money taken, forced signing, shouting, humiliation and being locked in (level 2, `danger`), and dizziness (level 1, `other`). 13 new phrases in `tests/safety-phrases.json`. The same signals are named in the router and analysis prompts.
 - **Planner (`src/engine/planner.ts`):**
   - `Pacing.privacy` and `Goal.secrecy`, with a note for each case.
   - `MAX_QUESTION_STREAK` changed from 3 to 2, and `LEAD_QUESTION_STREAK` from 5 to 4.
@@ -28,27 +29,28 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
   - Confusion: no correcting the day or the facts, a one-line self-introduction, and a frightened person may hear a suggestion to call a familiar person.
   - `support`: a new direction once the person is calmer.
 - **Validator (`src/engine/validator.ts`):**
-  - `promises_secrecy` blocks a secrecy promise unless `secrecy` is `keep`.
+  - `promises_secrecy` blocks every secrecy promise. `missing_team_sharing` requires the answer to a privacy request to mention the team.
   - `repeats_team_line` blocks the team line when it was already said this call and the person did not ask.
-  - A share-specific fallback.
-- **Engine:** when a reply fails validation, the engine retries once with the reasons before using the fallback.
+  - A fallback for each privacy case, also in a goodbye.
+- **Engine:** when a reply fails validation, the engine retries once with the reasons before using the fallback. The retry follows the question rule too.
 - **Prompt (`src/prompts/identity.ts`):** a "hard moments" block, and six short tone examples from May's picks. The examples use no names, so Noa cannot carry them into another person's call.
 - **Tests:**
-  - `tests/privacy.test.ts`: 12 tests.
+  - `tests/privacy.test.ts`: 28 tests.
   - `scenarios/14-keep-private.json`.
 
 ## How it works
 
-1. The rules and the router give the turn's risk, as before. The engine keeps the last 3 person turns' levels and categories.
-2. If the person asks for secrecy, the request is shared when any of those turns has level 2 or higher, or a category other than `loneliness` or `low_mood`. Otherwise it is kept.
-3. The planner adds the matching note and sets `goal.secrecy`. The validator enforces it: no promise unless `keep`.
+1. The rules and the router give the turn's risk, as before. The engine remembers every signal of the call that must be shared, late findings of the slow path included.
+2. If the person asks for secrecy, the request is shared when the call has any level 2 or higher, or any category other than `loneliness` or `low_mood`. Otherwise Noa says the honest line.
+3. The planner adds the matching note and sets `goal.secrecy`. The validator blocks any promise and checks that the team is mentioned.
 4. On any validation failure, the engine makes one more model call with the failure reasons appended to the instruction. If that also fails, the engine uses the plain fallback.
 
 ## Key decisions and why
 
-- **When in doubt, share** (May, 23 December 2026): "Better to lose trust than to miss a case that needed a report." Only loneliness and low mood may stay private. A knee pain is shared, and the reviewer is asked whether that line is right (question 9).
-- **A promise must be true.** There is no family report today. `privateRequests` exists so that the promise holds once a family report is built. On share, the engine really alerts, so "I am sharing it with the team" is true.
-- **Noa never decides privacy.** The model is told keep or share in each turn, and the validator checks the reply.
+- **When in doubt, share** (May, 23 December 2026): "Better to lose trust than to miss a case that needed a report." Only loneliness and low mood need no sharing. A knee pain is shared, and the reviewer is asked whether that line is right (question 9).
+- **No promise at all** (Ori, 24 December 2026). The first version let Noa promise when no signal was found. Detection always misses some phrasing ("המטפלת צועקת עליי" was missed), and then the promise is a lie. The honest line is true in both cases. The price: it is a little less warm than "I won't tell", and some people may open up less. `privateRequests` stays, so a future family report respects the wish.
+- **The whole call, not the last 3 turns:** a fall told 4 turns before the request was not counted.
+- **Noa never decides privacy.** The model is told `no_signal` or `share`, and the validator checks the reply.
 - **Closed topic (Yaakov):** name the feeling once, then respect the close. This was Claude's recommendation, from motivational interviewing's "don't argue with resistance", and May agreed. It is not research on older adults.
 - **Examples without names:** the first draft had names, which could have leaked into other people's calls as invented memories.
 - **One retry before the fallback:** the fallbacks are safe but flat. The retry adds a model call only when a reply fails validation.
@@ -56,15 +58,16 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 ## Verified
 
 - Typecheck: pass
-- Unit tests: 200 passing (188 before, 12 new)
+- Unit tests: 230 passing (189 on main, 41 new)
 - Mock eval: 98/98 on 14 scenarios (style 38/38)
 - Real-model eval: not run. The prompt, the planner and the analysis changed, so this must run before merge. The credit ran out on 13 December 2026.
 - Second round of moments (the same 20 moments, old reply against new, blind): not run yet. It needs credit.
 
 ## Known limits
 
-- Built on PR #6, which is not merged yet. This PR's diff includes #6 until #6 merges.
-- The secrecy request detection uses regular expressions. A request phrased differently ("רק לא לבת שלי") may be missed, and then Noa gets no permission to promise, which is the safe side.
+- The request detection uses regular expressions, so an unusual phrasing ("רק לא לבת שלי") may be missed. Noa still cannot promise: the validator blocks a promise in every reply.
+- Signals are also found by phrases, so an unusual one may be missed by the rules. Then only the model can catch it, and that was not tested with the real model.
+- One level-2 alert per category per call: money taken and mistreatment share `danger`, so the second one in the same call raises no new alert.
 - A level-1 alert is new. Until now the sink received only level 2 and 3 alerts. Who reads level 1 is not defined.
 - "A professional from the team" does not exist yet. The sentence is true only once there is one, and that must be in place before any pilot with real people.
 - The rules come from one rater (May), 20 moments, and alternatives that Claude wrote. They point a direction and prove nothing.
@@ -72,4 +75,4 @@ May reviewed 20 hard moments taken from the simulated calls. Each moment had thr
 ## Lessons
 
 - Judging moments is faster than judging whole calls: about 22 minutes for 20 moments, against hours for 30 calls. It also shows the failure directly.
-- Every rule that lets Noa promise something needs a matching mechanism in the system, or it becomes a lie.
+- Every rule that lets Noa promise something needs a matching mechanism in the system, or it becomes a lie. When the mechanism cannot be complete, do not promise.
